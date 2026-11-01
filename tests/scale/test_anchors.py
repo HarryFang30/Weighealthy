@@ -38,8 +38,8 @@ def test_rectangle_extent_measures_a_rotated_tilted_card():
 
     long_side, short_side = rectangle_extent(points)
 
-    assert long_side == pytest.approx(8.0, rel=0.03)
-    assert short_side == pytest.approx(5.0, rel=0.03)
+    assert long_side == pytest.approx(8.0, rel=0.02)
+    assert short_side == pytest.approx(5.0, rel=0.02)
 
 
 def _card_scene(units_per_meter: float) -> tuple[Reconstruction, dict[str, ViewMasks]]:
@@ -64,7 +64,7 @@ def _card_scene(units_per_meter: float) -> tuple[Reconstruction, dict[str, ViewM
 
 def test_card_anchor_recovers_the_scale():
     reconstruction, masks = _card_scene(units_per_meter=2.5)
-    assert CardAnchor().meters_per_unit(reconstruction, masks) == pytest.approx(0.4, rel=0.05)
+    assert CardAnchor().meters_per_unit(reconstruction, masks) == pytest.approx(0.4, rel=0.02)
 
 
 def test_card_anchor_rejects_a_wrong_shape_and_a_missing_card():

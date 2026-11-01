@@ -156,7 +156,11 @@ def run(
 
 
 @app.command("calibrate")
-def calibrate(run_dir: RunDir, root: DataRoot, output: Path) -> None:
+def calibrate(
+    run_dir: RunDir,
+    root: DataRoot,
+    output: Annotated[Path, typer.Option(help="Where to write calibration.json.")],
+) -> None:
     """Fit Effective Density and the Dish-level correction from a run on the fit split."""
     from weighealthy.data.nutrition5k import Nutrition5k
     from weighealthy.estimation.food_table import FoodTable
@@ -220,7 +224,7 @@ def compare(
 @baseline_app.command("export")
 def baseline_export(
     root: DataRoot,
-    output: Path,
+    output: Annotated[Path, typer.Option(help="Directory for the kit.")],
     dishes: int = 50,
     side_count: int = 8,
     views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,

@@ -1,6 +1,14 @@
 from pathlib import Path
 
-from weighealthy.data.nutrition5k import Nutrition5k, OfficialSplit, side_views_upside_down
+import pytest
+
+from weighealthy.data import nutrition5k
+from weighealthy.data.nutrition5k import (
+    Nutrition5k,
+    OfficialSplit,
+    ViewSetSpec,
+    side_views_upside_down,
+)
 
 
 def _write_dataset(root: Path) -> None:
@@ -51,5 +59,32 @@ def test_completeness_needs_top_down_and_four_videos(tmp_path):
 
 
 def test_early_side_cameras_are_upside_down():
-    assert side_views_upside_down("dish_1560357427")
-    assert not side_views_upside_down("dish_1562691737")
+    assert side_views_upside_down("dish_1562169729")
+    assert not side_views_upside_down("dish_1562615153")
+
+
+def test_interrupted_extraction_is_not_reused(tmp_path, monkeypatch):
+    dataset = Nutrition5k(tmp_path / "data")
+    for camera in "AB":
+        path = dataset.side_video("dish_1", camera)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    def interrupted(videos, count, output_dir, upside_down):
+        output_dir.mkdir(parents=True)
+        (output_dir / "A_000.jpg").touch()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(nutrition5k, "extract_side_views", interrupted)
+    spec = ViewSetSpec(top_down=False, side_count=4)
+    with pytest.raises(KeyboardInterrupt):
+        dataset.dish("dish_1", spec, tmp_path / "views")
+
+    def complete(videos, count, output_dir, upside_down):
+        output_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("A_000", "A_009", "B_000", "B_009"):
+            (output_dir / f"{name}.jpg").touch()
+
+    monkeypatch.setattr(nutrition5k, "extract_side_views", complete)
+    dish = dataset.dish("dish_1", spec, tmp_path / "views")
+    assert [view.id for view in dish.views] == ["A_000", "A_009", "B_000", "B_009"]

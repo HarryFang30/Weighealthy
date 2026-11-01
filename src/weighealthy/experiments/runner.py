@@ -44,11 +44,13 @@ def run_estimator(
 
 
 def load_records(run_dir: Path) -> list[dict]:
-    """Read every prediction line in a run directory."""
-    records = []
+    """Read every prediction in a run directory, keeping one record per Dish."""
+    records: dict[str, dict] = {}
     for path in sorted(Path(run_dir).glob(PREDICTIONS_GLOB)):
-        records.extend(json.loads(line) for line in path.read_text().splitlines())
-    return records
+        for line in path.read_text().splitlines():
+            record = json.loads(line)
+            records[record["dish_id"]] = record
+    return list(records.values())
 
 
 def totals_frame(records: Iterable[dict]) -> pd.DataFrame:

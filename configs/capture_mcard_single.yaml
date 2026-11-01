@@ -1,0 +1,10 @@
+# Self-captured Top-down View with an MCard beside the Vessel.
+name: capture_mcard_single
+views:
+  top_down: true
+  side_count: 0
+reconstructor:
+  name: vggt
+  model: facebook/VGGT-1B
+scale:
+  anchor: card

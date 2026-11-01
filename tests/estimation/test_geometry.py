@@ -3,7 +3,12 @@ import pytest
 
 from synthetic import PLATE_DEPTH_M, top_down_scene
 from weighealthy.estimation.points import collect_points
-from weighealthy.estimation.support import fit_dish_frame, fit_support_surface
+from weighealthy.estimation.support import (
+    SupportSurface,
+    fit_dish_frame,
+    fit_support_surface,
+    settle_under_food,
+)
 from weighealthy.estimation.volume import integrate_food_volumes
 
 
@@ -75,6 +80,36 @@ def test_columns_belong_to_the_highest_food():
     volumes = integrate_food_volumes({"rice": low, "egg": high}, _flat_surface())
     assert volumes["egg"] == pytest.approx(0.06 * 0.06 * 0.03 * 1e6, rel=0.07)
     assert volumes["rice"] == pytest.approx((0.01 - 0.0036) * 0.01 * 1e6, rel=0.1)
+
+
+def test_food_seen_in_a_column_outranks_a_neighbors_filled_gap():
+    lettuce = _box(0, 0.1, 0, 0.1, 0.04)
+    gap = (np.abs(lettuce[:, 0] - 0.05) < 0.005) & (np.abs(lettuce[:, 1] - 0.05) < 0.005)
+    cucumber = _box(0.046, 0.054, 0.046, 0.054, 0.02)
+    volumes = integrate_food_volumes(
+        {"lettuce": lettuce[~gap], "cucumber": cucumber}, _flat_surface()
+    )
+    assert volumes["cucumber"] == pytest.approx(0.008 * 0.008 * 0.02 * 1e6, rel=0.5)
+
+
+def test_a_ring_of_food_does_not_fill_the_empty_center():
+    ring = _box(0, 0.1, 0, 0.1, 0.02)
+    outer = np.maximum(np.abs(ring[:, 0] - 0.05), np.abs(ring[:, 1] - 0.05)) > 0.035
+    volumes = integrate_food_volumes({"tomato": ring[outer]}, _flat_surface())
+    expected = (0.01 - 0.07 * 0.07) * 0.02 * 1e6
+    assert volumes["tomato"] == pytest.approx(expected, rel=0.1)
+
+
+def test_surface_settles_under_food_below_a_visible_rim():
+    surface = SupportSurface(np.zeros(6), 0.0, 0.0)
+    food = _box(0, 0.1, 0, 0.1, -0.015)
+    settled = settle_under_food(surface, [food])
+    assert settled.height_at(np.array([0.05]), np.array([0.05]))[0] == pytest.approx(-0.015)
+
+
+def test_surface_stays_when_food_rests_on_it():
+    surface = SupportSurface(np.zeros(6), 0.0, 0.0)
+    assert settle_under_food(surface, [_box(0, 0.1, 0, 0.1, 0.02)]) is surface
 
 
 def test_food_without_points_has_no_volume():

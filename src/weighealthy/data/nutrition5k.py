@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import shutil
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -13,7 +14,9 @@ from weighealthy.domain import Dish, View, ViewKind
 CAMERAS = ("A", "B", "C", "D")
 INGREDIENT_FIELDS = 7
 METADATA_FILES = ("dish_metadata_cafe1.csv", "dish_metadata_cafe2.csv")
-SIDE_CAMERAS_UPRIGHT_SINCE = 1561000000
+# Measured by scripts/audit_side_orientation.py: all four cameras flip between
+# 2019-07-03 and 2019-07-08.
+SIDE_CAMERAS_UPRIGHT_SINCE = 1562400000
 
 
 class OfficialSplit(StrEnum):
@@ -99,17 +102,20 @@ class Nutrition5k:
             selected.append(View("top", self.top_down_rgb(dish_id), ViewKind.TOP_DOWN))
         if views.side_count:
             output_dir = views_root / dish_id / f"side_{views.side_count}"
-            existing = sorted(output_dir.glob("*.jpg"))
-            if existing:
-                selected.extend(View(p.stem, p, ViewKind.SIDE) for p in existing)
-            else:
-                videos = {c: self.side_video(dish_id, c) for c in self.available_cameras(dish_id)}
-                selected.extend(
-                    extract_side_views(
-                        videos, views.side_count, output_dir, side_views_upside_down(dish_id)
-                    )
-                )
+            if not output_dir.exists():
+                self._extract_side_views(dish_id, views.side_count, output_dir)
+            selected.extend(
+                View(path.stem, path, ViewKind.SIDE) for path in sorted(output_dir.glob("*.jpg"))
+            )
         return Dish(id=dish_id, views=tuple(selected))
+
+    def _extract_side_views(self, dish_id: str, count: int, output_dir: Path) -> None:
+        """Write to a temporary directory first, so an interrupted run leaves nothing to reuse."""
+        partial = output_dir.with_name(output_dir.name + ".partial")
+        shutil.rmtree(partial, ignore_errors=True)
+        videos = {c: self.side_video(dish_id, c) for c in self.available_cameras(dish_id)}
+        extract_side_views(videos, count, partial, side_views_upside_down(dish_id))
+        partial.rename(output_dir)
 
 
 def side_views_upside_down(dish_id: str) -> bool:

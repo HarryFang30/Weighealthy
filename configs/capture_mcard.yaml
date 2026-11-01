@@ -1,5 +1,8 @@
-# Self-captured photos with an MCard beside the Vessel.
+# Self-captured photos with an MCard beside the Vessel, using every photo in views/.
 name: capture_mcard
+views:
+  top_down: true
+  side_count: 8
 reconstructor:
   name: vggt
   model: facebook/VGGT-1B

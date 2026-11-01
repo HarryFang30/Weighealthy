@@ -74,7 +74,9 @@ def complete_dishes(files: Iterable[RemoteFile]) -> list[str]:
             videos[item.dish_id] += 1
         elif item.name.endswith("/depth_raw.png"):
             top_down.add(item.dish_id)
-    return sorted(dish_id for dish_id, count in videos.items() if count == 4 and dish_id in top_down)
+    return sorted(
+        dish_id for dish_id, count in videos.items() if count == 4 and dish_id in top_down
+    )
 
 
 def download(files: Iterable[RemoteFile], root: Path, workers: int = 16) -> None:
@@ -100,7 +102,9 @@ def _fetch(item: RemoteFile, root: Path) -> None:
     path = root / item.relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(path.name + ".part")
-    with urllib.request.urlopen(OBJECT_URL + urllib.parse.quote(item.name)) as response:
-        with open(partial, "wb") as handle:
-            shutil.copyfileobj(response, handle)
+    with (
+        urllib.request.urlopen(OBJECT_URL + urllib.parse.quote(item.name)) as response,
+        open(partial, "wb") as handle,
+    ):
+        shutil.copyfileobj(response, handle)
     partial.replace(path)

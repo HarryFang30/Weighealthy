@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 import urllib.parse
 import urllib.request
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +23,7 @@ SIDE_PREFIX = f"{PREFIX}imagery/side_angles/"
 TOP_DOWN_PREFIX = f"{PREFIX}imagery/realsense_overhead/"
 LABEL_PREFIXES = (f"{PREFIX}metadata/", f"{PREFIX}dish_ids/", f"{PREFIX}scripts/")
 TIMEOUT_SECONDS = 60
-ATTEMPTS = 5
+ATTEMPTS = 6
 
 
 @dataclass(frozen=True)
@@ -46,8 +47,7 @@ def list_remote(prefix: str) -> Iterator[RemoteFile]:
         query = {"prefix": prefix, "fields": "nextPageToken,items(name,size)", "maxResults": "1000"}
         if page_token:
             query["pageToken"] = page_token
-        with urllib.request.urlopen(f"{LIST_URL}?{urllib.parse.urlencode(query)}") as response:
-            page = json.load(response)
+        page = _with_retries(lambda: _read_json(f"{LIST_URL}?{urllib.parse.urlencode(query)}"))
         for item in page.get("items", []):
             if not item["name"].endswith("/"):
                 yield RemoteFile(item["name"], int(item["size"]))
@@ -105,15 +105,27 @@ def _fetch(item: RemoteFile, root: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(path.name + ".part")
     url = OBJECT_URL + urllib.parse.quote(item.name)
-    for attempt in range(ATTEMPTS):
-        try:
-            with (
-                urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response,
-                open(partial, "wb") as handle,
-            ):
-                shutil.copyfileobj(response, handle)
-            break
-        except OSError:
-            if attempt == ATTEMPTS - 1:
-                raise
+
+    def copy() -> None:
+        with (
+            urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response,
+            open(partial, "wb") as handle,
+        ):
+            shutil.copyfileobj(response, handle)
+
+    _with_retries(copy)
     partial.replace(path)
+
+
+def _read_json(url: str) -> dict:
+    with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response:
+        return json.load(response)
+
+
+def _with_retries[T](action: Callable[[], T]) -> T:
+    for attempt in range(ATTEMPTS - 1):
+        try:
+            return action()
+        except OSError:
+            time.sleep(2**attempt)
+    return action()

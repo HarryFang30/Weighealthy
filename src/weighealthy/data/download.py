@@ -47,7 +47,7 @@ def list_remote(prefix: str) -> Iterator[RemoteFile]:
         query = {"prefix": prefix, "fields": "nextPageToken,items(name,size)", "maxResults": "1000"}
         if page_token:
             query["pageToken"] = page_token
-        page = _with_retries(lambda: _read_json(f"{LIST_URL}?{urllib.parse.urlencode(query)}"))
+        page = _with_retries(_read_json, f"{LIST_URL}?{urllib.parse.urlencode(query)}")
         for item in page.get("items", []):
             if not item["name"].endswith("/"):
                 yield RemoteFile(item["name"], int(item["size"]))
@@ -122,10 +122,10 @@ def _read_json(url: str) -> dict:
         return json.load(response)
 
 
-def _with_retries[T](action: Callable[[], T]) -> T:
+def _with_retries[T](action: Callable[..., T], *args: str) -> T:
     for attempt in range(ATTEMPTS - 1):
         try:
-            return action()
+            return action(*args)
         except OSError:
             time.sleep(2**attempt)
-    return action()
+    return action(*args)

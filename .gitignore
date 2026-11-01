@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Data, weights and experiment outputs live outside Git
+data/
+models/
+runs/
+captures/
+
+# Local environment
+.env
+.DS_Store
+.vscode/
+.idea/

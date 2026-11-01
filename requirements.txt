@@ -1,0 +1,11 @@
+# Full GPU environment: Python 3.12, CUDA 12.8.
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+-r requirements-core.txt
+
+accelerate==1.15.0
+huggingface_hub==2.4.0
+safetensors==0.8.0
+torch==2.10.0+cu128
+torchvision==0.25.0+cu128
+transformers==5.22.1

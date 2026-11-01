@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "weighealthy"
+version = "0.1.0"
+description = "Food mass and calorie estimation through recognition and volume reconstruction."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dynamic = ["dependencies"]
+
+[project.scripts]
+weighealthy = "weighealthy.cli:app"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements-core.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+weighealthy = ["resources/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

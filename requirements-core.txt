@@ -1,0 +1,11 @@
+av==19.0.2
+numpy==1.26.4
+opencv-python==4.11.0.86
+pandas==3.0.6
+pillow==13.0.0
+pydantic==2.14.2
+PyYAML==6.0.3
+RapidFuzz==3.14.6
+scipy==1.17.1
+tqdm==4.70.1
+typer==0.27.3

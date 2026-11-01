@@ -1,0 +1,95 @@
+"""Find the Vessel's orientation and the Support Surface that food rests on.
+
+Most of a plate's visible surface lies on one plane. Where it does not, as inside a bowl, a
+quadratic surface follows the curve under the food.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+PLANE_TOLERANCE_M = 0.004
+PLANE_ITERATIONS = 300
+MAX_FIT_POINTS = 50_000
+MIN_SURFACE_POINTS = 200
+FLAT_SHARE = 0.5
+TRIM_ROUNDS = 3
+TRIM_DEVIATIONS = 2.5
+BELOW_SUPPORT_MARGIN = 0.5
+
+
+@dataclass(frozen=True)
+class DishFrame:
+    """A coordinate frame with z pointing out of the Vessel toward the cameras."""
+
+    origin: np.ndarray
+    axes: np.ndarray  # rows are the x, y and z axes
+
+    def to_local(self, points: np.ndarray) -> np.ndarray:
+        return (points - self.origin) @ self.axes.T
+
+
+@dataclass(frozen=True)
+class SupportSurface:
+    """Height z = f(x, y) of the surface under the food, in the DishFrame."""
+
+    coefficients: np.ndarray  # terms: 1, x, y, x*x, x*y, y*y
+    lowest: float
+    highest: float
+
+    def height_at(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        height = _quadratic_terms(x, y) @ self.coefficients
+        return np.clip(height, self.lowest, self.highest)
+
+
+def fit_dish_frame(support: np.ndarray, camera_centers: np.ndarray, seed: int = 0) -> DishFrame:
+    """Fit the dominant plane through the support points with RANSAC."""
+    rng = np.random.default_rng(seed)
+    if len(support) > MAX_FIT_POINTS:
+        support = support[rng.choice(len(support), MAX_FIT_POINTS, replace=False)]
+
+    best = np.zeros(len(support), dtype=bool)
+    for _ in range(PLANE_ITERATIONS):
+        a, b, c = support[rng.choice(len(support), 3, replace=False)]
+        normal = np.cross(b - a, c - a)
+        length = np.linalg.norm(normal)
+        if length < 1e-12:
+            continue
+        inliers = np.abs((support - a) @ (normal / length)) < PLANE_TOLERANCE_M
+        if inliers.sum() > best.sum():
+            best = inliers
+
+    origin = support[best].mean(axis=0)
+    _, _, axes = np.linalg.svd(support[best] - origin, full_matrices=False)
+    if (camera_centers.mean(axis=0) - origin) @ axes[2] < 0:
+        axes = np.stack([axes[0], -axes[1], -axes[2]])
+    return DishFrame(origin=origin, axes=axes)
+
+
+def fit_support_surface(local_support: np.ndarray) -> SupportSurface:
+    """Fit the plane z = 0 when most points lie on it, otherwise a trimmed quadratic surface."""
+    x, y, z = local_support.T
+    on_plane = np.abs(z) < PLANE_TOLERANCE_M
+    if len(z) < MIN_SURFACE_POINTS or on_plane.mean() >= FLAT_SHARE:
+        return SupportSurface(np.zeros(6), 0.0, 0.0)
+
+    design = _quadratic_terms(x, y)
+    keep = np.ones(len(z), dtype=bool)
+    for _ in range(TRIM_ROUNDS):
+        coefficients, *_ = np.linalg.lstsq(design[keep], z[keep], rcond=None)
+        residuals = z - design @ coefficients
+        spread = np.median(np.abs(residuals[keep])) * 1.4826
+        keep = np.abs(residuals) <= TRIM_DEVIATIONS * max(spread, 1e-4)
+
+    lowest, highest = z[keep].min(), z[keep].max()
+    return SupportSurface(
+        coefficients=coefficients,
+        lowest=float(lowest - BELOW_SUPPORT_MARGIN * (highest - lowest)),
+        highest=float(highest),
+    )
+
+
+def _quadratic_terms(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    return np.stack([np.ones_like(x), x, y, x * x, x * y, y * y], axis=-1)

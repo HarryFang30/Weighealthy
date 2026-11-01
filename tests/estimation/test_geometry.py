@@ -1,0 +1,102 @@
+import numpy as np
+import pytest
+
+from synthetic import PLATE_DEPTH_M, top_down_scene
+from weighealthy.estimation.points import collect_points
+from weighealthy.estimation.support import fit_dish_frame, fit_support_surface
+from weighealthy.estimation.volume import integrate_food_volumes
+
+
+def _grid(extent: float = 0.15, count: int = 200) -> tuple[np.ndarray, np.ndarray]:
+    x, y = np.meshgrid(np.linspace(-extent, extent, count), np.linspace(-extent, extent, count))
+    return x.ravel(), y.ravel()
+
+
+def _estimate_volumes(reconstruction, masks, meters_per_unit: float) -> dict[str, float]:
+    points = collect_points(reconstruction, masks, meters_per_unit)
+    frame = fit_dish_frame(points.support, points.camera_centers)
+    surface = fit_support_surface(frame.to_local(points.support))
+    local = {name: frame.to_local(found) for name, found in points.foods.items()}
+    return integrate_food_volumes(local, surface)
+
+
+def test_dish_frame_points_toward_the_cameras():
+    x, y = _grid()
+    plane = np.stack([x, y, 0.2 * x + 1.0], axis=1)
+    frame = fit_dish_frame(plane, np.array([[0.0, 0.0, 3.0]]))
+    assert frame.axes[2][2] > 0.9
+    assert np.abs(frame.to_local(plane)[:, 2]).max() < 1e-6
+    assert np.linalg.det(frame.axes) == pytest.approx(1.0)
+
+
+def test_support_surface_ignores_a_raised_rim():
+    x, y = _grid()
+    rim = np.hypot(x, y) > 0.13
+    z = np.where(rim, 0.02, 0.0)
+    surface = fit_support_surface(np.stack([x, y, z], axis=1))
+    assert surface.height_at(np.array([0.0]), np.array([0.0]))[0] == pytest.approx(0.0, abs=1e-3)
+
+
+def test_support_surface_follows_a_bowl_below_the_visible_part():
+    x, y = _grid()
+    bowl = 2.0 * (x**2 + y**2)
+    visible = np.hypot(x, y) > 0.05
+    points = np.stack([x, y, bowl], axis=1)[visible]
+    surface = fit_support_surface(points)
+    assert surface.height_at(np.array([0.0]), np.array([0.0]))[0] == pytest.approx(0.0, abs=2e-3)
+    assert surface.height_at(np.array([0.1]), np.array([0.0]))[0] == pytest.approx(0.02, abs=2e-3)
+
+
+def _flat_surface():
+    x, y = _grid()
+    return fit_support_surface(np.stack([x, y, np.zeros_like(x)], axis=1))
+
+
+def _box(x0: float, x1: float, y0: float, y1: float, height: float, step: float = 0.001):
+    x, y = np.meshgrid(np.arange(x0, x1, step), np.arange(y0, y1, step))
+    return np.stack([x.ravel(), y.ravel(), np.full(x.size, height)], axis=1)
+
+
+def test_volume_of_a_box():
+    volumes = integrate_food_volumes({"rice": _box(0, 0.1, 0, 0.1, 0.02)}, _flat_surface())
+    assert volumes["rice"] == pytest.approx(200.0, rel=0.05)
+
+
+def test_volume_fills_small_gaps_in_the_top_surface():
+    box = _box(0, 0.1, 0, 0.1, 0.02)
+    hole = (np.abs(box[:, 0] - 0.05) < 0.005) & (np.abs(box[:, 1] - 0.05) < 0.005)
+    volumes = integrate_food_volumes({"rice": box[~hole]}, _flat_surface())
+    assert volumes["rice"] == pytest.approx(200.0, rel=0.05)
+
+
+def test_columns_belong_to_the_highest_food():
+    low = _box(0, 0.1, 0, 0.1, 0.01)
+    high = _box(0.02, 0.08, 0.02, 0.08, 0.03)
+    volumes = integrate_food_volumes({"rice": low, "egg": high}, _flat_surface())
+    assert volumes["egg"] == pytest.approx(0.06 * 0.06 * 0.03 * 1e6, rel=0.07)
+    assert volumes["rice"] == pytest.approx((0.01 - 0.0036) * 0.01 * 1e6, rel=0.1)
+
+
+def test_food_without_points_has_no_volume():
+    volumes = integrate_food_volumes({"rice": np.empty((0, 3))}, _flat_surface())
+    assert volumes == {"rice": 0.0}
+
+
+def test_collect_points_applies_scale_and_excludes_food_from_support():
+    reconstruction, masks, _ = top_down_scene(units_per_meter=2.0)
+    points = collect_points(reconstruction, masks, meters_per_unit=0.5)
+    assert np.median(points.support[:, 2]) == pytest.approx(PLATE_DEPTH_M, rel=0.01)
+    assert np.median(points.foods["rice"][:, 2]) == pytest.approx(PLATE_DEPTH_M - 0.03, rel=0.01)
+
+
+@pytest.mark.parametrize("units_per_meter", [1.0, 3.0])
+def test_end_to_end_recovers_food_volume(units_per_meter):
+    reconstruction, masks, true_volume = top_down_scene(units_per_meter=units_per_meter)
+    volumes = _estimate_volumes(reconstruction, masks, 1.0 / units_per_meter)
+    assert volumes["rice"] == pytest.approx(true_volume, rel=0.08)
+
+
+def test_end_to_end_on_a_tilted_plate():
+    reconstruction, masks, true_volume = top_down_scene(plate_tilt=0.15)
+    volumes = _estimate_volumes(reconstruction, masks, 1.0)
+    assert volumes["rice"] == pytest.approx(true_volume, rel=0.1)

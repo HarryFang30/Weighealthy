@@ -16,7 +16,7 @@ def build_anchor(config: ScaleConfig) -> ScaleAnchor:
         return CardAnchor()
     if config.anchor == "metric":
         return ModelMetricAnchor(config.metric_correction)
-    return RigAnchor(config.side_radius_m, config.border_depth_m)
+    return RigAnchor(config.meters_per_unit)
 
 
 def build_pipeline(

@@ -35,8 +35,7 @@ class ReconstructorConfig(_Section):
 
 class ScaleConfig(_Section):
     anchor: Literal["rig", "card", "metric"]
-    side_radius_m: float | None = None
-    border_depth_m: float | None = None
+    meters_per_unit: float | None = None
     metric_correction: float = 1.0
 
 

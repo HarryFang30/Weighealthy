@@ -8,5 +8,4 @@ reconstructor:
   model: facebook/VGGT-1B
 scale:
   anchor: rig
-  side_radius_m: 0.0
-  border_depth_m: 0.0
+  meters_per_unit: 0.349

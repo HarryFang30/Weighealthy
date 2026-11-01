@@ -1,0 +1,3 @@
+# Use Rig calibration as the Scale Anchor on Nutrition5k
+
+The proposal planned to fix scale from camera calibration and plate dimensions, but Nutrition5k provides neither side camera parameters nor plate sizes, and its Vessels vary: a 20-Dish sample held square plates of several sizes, round plates, a small bowl, a steel mixing bowl and a glass. Side Views are also close-ups that often clip the Vessel. We therefore calibrate constants of the fixed capture Rig once on training Dishes against the overhead depth sensor: the size of the side cameras' path, and the distance to the Rig's background for the Top-down View. Test Dishes use RGB only. An MCard remains the Scale Anchor for self-captured Dishes, where no Rig exists.

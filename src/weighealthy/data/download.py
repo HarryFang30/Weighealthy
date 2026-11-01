@@ -21,6 +21,8 @@ OBJECT_URL = f"https://storage.googleapis.com/{BUCKET}/"
 SIDE_PREFIX = f"{PREFIX}imagery/side_angles/"
 TOP_DOWN_PREFIX = f"{PREFIX}imagery/realsense_overhead/"
 LABEL_PREFIXES = (f"{PREFIX}metadata/", f"{PREFIX}dish_ids/", f"{PREFIX}scripts/")
+TIMEOUT_SECONDS = 60
+ATTEMPTS = 5
 
 
 @dataclass(frozen=True)
@@ -102,9 +104,16 @@ def _fetch(item: RemoteFile, root: Path) -> None:
     path = root / item.relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(path.name + ".part")
-    with (
-        urllib.request.urlopen(OBJECT_URL + urllib.parse.quote(item.name)) as response,
-        open(partial, "wb") as handle,
-    ):
-        shutil.copyfileobj(response, handle)
+    url = OBJECT_URL + urllib.parse.quote(item.name)
+    for attempt in range(ATTEMPTS):
+        try:
+            with (
+                urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response,
+                open(partial, "wb") as handle,
+            ):
+                shutil.copyfileobj(response, handle)
+            break
+        except OSError:
+            if attempt == ATTEMPTS - 1:
+                raise
     partial.replace(path)

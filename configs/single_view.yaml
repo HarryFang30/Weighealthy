@@ -1,0 +1,12 @@
+# Top-down View only, scaled by the Nutrition5k Rig.
+name: single_view
+views:
+  top_down: true
+  side_count: 0
+reconstructor:
+  name: vggt
+  model: facebook/VGGT-1B
+scale:
+  anchor: rig
+  side_radius_m: 0.0
+  border_depth_m: 0.0

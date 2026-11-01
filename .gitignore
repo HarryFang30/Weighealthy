@@ -9,10 +9,10 @@ build/
 dist/
 
 # Data, weights and experiment outputs live outside Git
-data/
-models/
-runs/
-captures/
+/data/
+/models/
+/runs/
+/captures/
 
 # Local environment
 .env

@@ -23,8 +23,8 @@ def _grid(extent: float = 0.15, count: int = 200) -> tuple[np.ndarray, np.ndarra
 def _estimate_volumes(reconstruction, masks, meters_per_unit: float) -> dict[str, float]:
     points = collect_points(reconstruction, masks, meters_per_unit)
     frame = fit_dish_frame(points.support, points.camera_centers)
-    surface = fit_support_surface(frame.to_local(points.support))
     local = {name: frame.to_local(found) for name, found in points.foods.items()}
+    surface = fit_support_surface(frame.to_local(points.support), local.values())
     return integrate_food_volumes(local, surface)
 
 
@@ -50,14 +50,46 @@ def test_support_surface_ignores_a_raised_rim():
     assert surface.height_at(np.array([0.0]), np.array([0.0]))[0] == pytest.approx(0.0, abs=1e-3)
 
 
-def test_support_surface_follows_a_bowl_below_the_visible_part():
+def test_support_surface_follows_a_bowl_down_to_the_lowest_point_seen():
     x, y = _grid()
     bowl = 2.0 * (x**2 + y**2)
     visible = np.hypot(x, y) > 0.05
     points = np.stack([x, y, bowl], axis=1)[visible]
     surface = fit_support_surface(points)
-    assert surface.height_at(np.array([0.0]), np.array([0.0]))[0] == pytest.approx(0.0, abs=2e-3)
+    lowest_seen = 2.0 * 0.05**2
     assert surface.height_at(np.array([0.1]), np.array([0.0]))[0] == pytest.approx(0.02, abs=2e-3)
+    assert surface.height_at(np.array([0.0]), np.array([0.0]))[0] == pytest.approx(
+        lowest_seen, abs=1e-3
+    )
+
+
+def _rimmed_plate(rim_share: float = 0.7) -> tuple[np.ndarray, np.ndarray]:
+    """A plate whose wide rim sits 1 cm above its floor, and food covering most of the floor.
+
+    Returns the visible Vessel points and the food points, in a frame whose z = 0 is the rim.
+    """
+    x, y = _grid()
+    radius = np.hypot(x, y)
+    floor_edge = 0.15 * np.sqrt(1 - rim_share)
+    floor = radius < floor_edge
+    food = radius < floor_edge - 0.01
+    vessel = np.stack([x, y, np.where(floor, -0.01, 0.0)], axis=1)[~food]
+    return vessel, np.stack([x, y, np.full_like(x, 0.005)], axis=1)[food]
+
+
+def test_support_surface_drops_to_the_floor_beside_the_food():
+    vessel, food = _rimmed_plate()
+    surface = fit_support_surface(vessel, [food])
+    assert surface.height_at(np.array([0.0]), np.array([0.0]))[0] == pytest.approx(-0.01, abs=1e-3)
+
+
+def test_a_rim_far_from_the_food_does_not_count_as_floor():
+    x, y = _grid()
+    rim = np.hypot(x, y) > 0.13
+    vessel = np.stack([x, y, np.where(rim, -0.02, 0.0)], axis=1)
+    food = _box(-0.02, 0.02, -0.02, 0.02, 0.01)
+    surface = fit_support_surface(vessel, [food])
+    assert surface.height_at(np.array([0.0]), np.array([0.0]))[0] == pytest.approx(0.0, abs=1e-3)
 
 
 def _flat_surface():

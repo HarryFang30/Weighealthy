@@ -5,6 +5,7 @@ from synthetic import top_down_scene
 from weighealthy.domain import ReconstructedView, Reconstruction, View, ViewKind, ViewMasks
 from weighealthy.reconstruction.geometry import from_depth_maps
 from weighealthy.scale import (
+    CameraHeightAnchor,
     CardAnchor,
     FallbackAnchor,
     ModelMetricAnchor,
@@ -110,3 +111,17 @@ def test_fallback_anchor_reports_both_failures():
     relative = Reconstruction((_view("top", np.zeros(3)),), is_metric=False)
     with pytest.raises(ScaleError, match="card.*metric"):
         anchor.meters_per_unit(relative, {"top": ViewMasks(foods={})})
+
+
+def test_camera_height_anchor_scales_the_table_distance_to_the_known_height():
+    # The table lies 0.40 m below the camera, which the Reconstruction stores as 0.80 units.
+    reconstruction, masks, _ = top_down_scene(units_per_meter=2.0)
+    assert CameraHeightAnchor(0.40).meters_per_unit(reconstruction, masks) == pytest.approx(0.5)
+
+
+def test_camera_height_anchor_needs_the_table_in_view():
+    reconstruction, masks, _ = top_down_scene()
+    everywhere = np.ones(reconstruction.views[0].depth.shape, dtype=bool)
+    covered = {"top": ViewMasks(foods=masks["top"].foods, vessel=everywhere)}
+    with pytest.raises(ScaleError, match="table"):
+        CameraHeightAnchor(0.5).meters_per_unit(reconstruction, covered)

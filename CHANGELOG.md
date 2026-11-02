@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Calibration: the Dish-level correction is fitted by least absolute deviation instead of least squares, the loss the metrics measure. On the validation split this lowers the nine-photo pipeline's energy error from 119.5 to 108.8 kcal.
+
 ## [0.1.0] - 2026-11-02
 
 ### Added

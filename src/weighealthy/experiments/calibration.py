@@ -3,7 +3,7 @@
 Effective Density comes from Dishes dominated by one Ingredient: its mass divided by the Food
 Volume measured there. It absorbs air gaps and geometry bias, so it is only valid for the pipeline
 configuration it was fitted on. The linear correction then accounts for what no View shows, such
-as oil and dressing.
+as oil and dressing. It is fitted by least absolute deviation, the loss the metrics measure.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ from pathlib import Path
 from statistics import median
 
 import numpy as np
+from scipy import sparse
+from scipy.optimize import linprog
 
 from weighealthy.data.nutrition5k import DishLabel
 from weighealthy.estimation.food_table import FoodTable
@@ -125,5 +127,22 @@ def apply_calibration(
 
 
 def _fit_line(predicted: list[float], truth: list[float]) -> tuple[float, float]:
-    slope, intercept = np.polyfit(predicted, truth, 1)
+    """Fit truth = slope * predicted + intercept by least absolute deviation.
+
+    A few Dishes with very large errors would pull a least-squares line away from the rest.
+    """
+    count = len(truth)
+    design = sparse.csr_matrix(np.column_stack([predicted, np.ones(count)]))
+    # Each residual is split into a positive and a negative part, and their sum is minimized.
+    identity = sparse.identity(count)
+    result = linprog(
+        np.r_[0.0, 0.0, np.ones(2 * count)],
+        A_eq=sparse.hstack([design, identity, -identity]),
+        b_eq=truth,
+        bounds=[(None, None)] * 2 + [(0, None)] * (2 * count),
+        method="highs",
+    )
+    if not result.success:
+        raise ValueError(f"Could not fit the correction: {result.message}")
+    slope, intercept = result.x[:2]
     return float(slope), float(intercept)

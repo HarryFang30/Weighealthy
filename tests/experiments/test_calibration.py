@@ -79,6 +79,22 @@ def test_fit_calibration_learns_hidden_calories():
     assert calibration.mass_slope == pytest.approx(1.0)
 
 
+def test_the_correction_follows_most_dishes_rather_than_one_outlier():
+    table = FoodTable.load()
+    labels, records = {}, []
+    for i, volume in enumerate([100.0, 150.0, 200.0, 250.0, 300.0, 350.0, 400.0]):
+        dish_id = f"d{i}"
+        mass = volume * table.record("rice").density_g_per_ml
+        energy = mass * 1.3 + 40 + (1000 if i == 3 else 0)
+        labels[dish_id] = DishLabel(dish_id, energy, mass, 0, 0, 0, ())
+        records.append(_record(dish_id, "rice", volume))
+
+    calibration = fit_calibration(records, labels, table)
+
+    assert calibration.energy_slope == pytest.approx(1.3 / table.record("rice").energy_kcal_per_g)
+    assert calibration.energy_intercept == pytest.approx(40.0, abs=1e-6)
+
+
 def test_calibration_round_trips_through_disk(tmp_path):
     original = Calibration({"rice": 0.5}, energy_slope=1.2)
     original.save(tmp_path / "calibration.json")

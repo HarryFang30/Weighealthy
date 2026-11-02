@@ -30,7 +30,7 @@ The terms above are defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are 
 
 ## Results
 
-These are Nutrition5k's 401 complete test Dishes, scored once after every choice was made on the validation split. Each cell is the mean absolute error per Dish, with that error as a percentage of the mean true value (206 g and 272 kcal) in brackets.
+These are Nutrition5k's 401 complete test Dishes, scored once with v0.1.0 after every choice was made on the validation split. Each cell is the mean absolute error per Dish, with that error as a percentage of the mean true value (206 g and 272 kcal) in brackets.
 
 | Method | Photos | Mass | Energy |
 |---|---|---|---|
@@ -48,7 +48,11 @@ Paired bootstrap comparisons, from `weighealthy compare`:
 
 Validation chose VGGT-Omega for nine photos: with calibration, its mass error was 67.5 g, against 83.9 g for VGGT-1B with the same photos and 85.5 g for VGGT-1B with the Top-down View alone. See [ADR 0001](docs/adr/0001-select-reconstruction-models-by-benchmark.md). The hand-run Claude and ChatGPT baselines use 50 of the test Dishes; see [Baselines](#baselines).
 
+Since v0.1.0 the Dish-level correction is fitted by least absolute deviation instead of least squares, because the metrics are mean absolute errors and a few Dishes with very large errors pulled the least-squares line. On the validation split this lowered the nine-photo pipeline's energy error from 119.5 to 108.8 kcal (paired difference -10.7 kcal, 95% CI -18.5 to -1.9) and its mass error from 67.5 to 65.1 g (-2.5 g, -6.0 to 1.1). The test split has not been scored with this change.
+
 For context, the Nutrition5k paper trains networks on its own training Dishes. From the overhead RGB image it reports 40.4 g (18.8%) and 70.6 kcal (26.1%), and 29.4 g (13.7%) and 41.3 kcal (16.5%) when it also reads the depth sensor. This pipeline fits only the calibration on Nutrition5k.
+
+Most of the remaining energy error comes from mass. On the validation split, multiplying the true mass by the pipeline's energy per gram would leave an energy error of 63.1 kcal.
 
 In the training Dishes with the largest errors, three causes stood out:
 

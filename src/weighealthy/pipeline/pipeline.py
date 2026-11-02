@@ -118,7 +118,8 @@ class Pipeline:
         frame = fit_dish_frame(points.support, points.camera_centers)
         local_foods = {name: frame.to_local(found) for name, found in points.foods.items()}
         surface = settle_under_food(
-            fit_support_surface(frame.to_local(points.support)), local_foods.values()
+            fit_support_surface(frame.to_local(points.support), local_foods.values()),
+            local_foods.values(),
         )
         volumes = integrate_food_volumes(local_foods, surface, self._cell_size_m)
         return PipelineResult(

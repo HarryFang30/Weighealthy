@@ -49,8 +49,8 @@ def test_the_pipeline_measures_food_volume_on_sensor_depth(tmp_path):
 
     points = collect_points(reconstruction, {"top": masks}, meters_per_unit=1.0)
     frame = fit_dish_frame(points.support, points.camera_centers)
-    surface = fit_support_surface(frame.to_local(points.support))
     local = {name: frame.to_local(found) for name, found in points.foods.items()}
+    surface = fit_support_surface(frame.to_local(points.support), local.values())
 
     assert integrate_food_volumes(local, surface)["rice"] == pytest.approx(true_volume, rel=0.08)
 

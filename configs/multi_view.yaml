@@ -1,11 +1,12 @@
 # Top-down View plus eight Side Views, scaled by the Nutrition5k Rig.
+# Rig constants come from `weighealthy benchmark reconstruction`; see docs/adr/0001.
 name: multi_view
 views:
   top_down: true
   side_count: 8
 reconstructor:
-  name: vggt
-  model: facebook/VGGT-1B
+  name: vggt_omega
+  model: ${WEIGHEALTHY_MODELS}/vggt_omega/vggt_omega_1b_512.pt
 scale:
   anchor: rig
-  meters_per_unit: 0.349
+  meters_per_unit: 0.375

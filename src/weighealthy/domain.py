@@ -9,6 +9,10 @@ from pathlib import Path
 import numpy as np
 
 
+class DishError(Exception):
+    """A Dish could not be estimated, for a reason worth reporting rather than a bug."""
+
+
 class ViewKind(StrEnum):
     TOP_DOWN = "top_down"
     SIDE = "side"

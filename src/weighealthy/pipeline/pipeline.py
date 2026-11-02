@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from weighealthy.domain import Dish, DishEstimate, FoodLabel, Reconstruction, ViewMasks
+from weighealthy.domain import Dish, DishError, DishEstimate, FoodLabel, Reconstruction, ViewMasks
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.estimation.nutrition import estimate_dish
 from weighealthy.estimation.points import collect_points
@@ -83,6 +83,9 @@ class Pipeline:
                 for view in dish.views
             },
         )
+
+        if not any(view_masks.foods for view_masks in masks.values()):
+            raise DishError(f"No food found in any View. Recognized: {names}")
 
         reconstruction = self._reconstructor.reconstruct(dish.views)
         meters_per_unit = self._anchor.meters_per_unit(reconstruction, masks)

@@ -3,11 +3,12 @@ from pathlib import Path
 
 import pandas as pd
 import typer
+from PIL import Image
 from typer.testing import CliRunner
 
 from weighealthy.cli import app
 from weighealthy.pipeline.build import build_anchor
-from weighealthy.scale import CardAnchor, FallbackAnchor
+from weighealthy.scale import CardAnchor, FallbackAnchor, ScaleError
 
 runner = CliRunner()
 CONFIGS = Path(__file__).parents[1] / "configs"
@@ -97,6 +98,57 @@ def test_fallback_metric_option_reaches_the_scale_anchor(tmp_path, monkeypatch):
 
     assert runner.invoke(app, [*args, "--fallback-metric"]).exit_code == 0
     assert isinstance(seen["anchor"], FallbackAnchor)
+
+
+def test_estimate_reports_a_dish_it_cannot_measure(tmp_path, monkeypatch):
+    class NoCard:
+        def run(self, dish):
+            raise ScaleError("No View shows a card with the expected shape.")
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", lambda *args: NoCard())
+    capture = tmp_path / "lunch"
+    capture.mkdir()
+    Image.new("RGB", (8, 8)).save(capture / "top.jpg")
+
+    result = runner.invoke(
+        app,
+        [
+            "estimate",
+            "--config",
+            str(CONFIGS / "capture_mcard_single.yaml"),
+            "--capture",
+            str(capture),
+            "--output",
+            str(tmp_path / "out"),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "Could not estimate lunch: No View shows a card" in result.output
+
+
+def test_calibrate_reports_a_run_with_no_successes(tmp_path):
+    _write_labels(tmp_path)
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    record = {"dish_id": "dish_1", "failed": True, "foods": []}
+    (run_dir / "predictions.shard0.jsonl").write_text(json.dumps(record) + "\n")
+
+    result = runner.invoke(
+        app,
+        [
+            "calibrate",
+            "--run-dir",
+            str(run_dir),
+            "--root",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "calibration.json"),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "successful" in result.output
 
 
 def test_evaluate_writes_metrics(tmp_path):

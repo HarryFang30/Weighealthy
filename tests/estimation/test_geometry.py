@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from synthetic import PLATE_DEPTH_M, top_down_scene
+from weighealthy.domain import DishError
 from weighealthy.estimation.points import collect_points
 from weighealthy.estimation.support import (
     SupportSurface,
@@ -23,6 +24,11 @@ def _estimate_volumes(reconstruction, masks, meters_per_unit: float) -> dict[str
     surface = fit_support_surface(frame.to_local(points.support))
     local = {name: frame.to_local(found) for name, found in points.foods.items()}
     return integrate_food_volumes(local, surface)
+
+
+def test_dish_frame_needs_points_around_the_food():
+    with pytest.raises(DishError):
+        fit_dish_frame(np.empty((0, 3)), np.zeros((1, 3)))
 
 
 def test_dish_frame_points_toward_the_cameras():

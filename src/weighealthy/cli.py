@@ -101,7 +101,7 @@ def estimate(
     from dataclasses import asdict
 
     from weighealthy.data.captures import load_capture
-    from weighealthy.domain import ViewKind
+    from weighealthy.domain import DishError, ViewKind
     from weighealthy.pipeline import PipelineConfig
     from weighealthy.pipeline.build import build_pipeline
     from weighealthy.viz.overlay import render_breakdown
@@ -113,7 +113,11 @@ def estimate(
         include_top_down=pipeline_config.views.top_down,
         include_side=pipeline_config.views.side_count != 0,
     )
-    result = build_pipeline(pipeline_config, device).run(dish)
+    try:
+        result = build_pipeline(pipeline_config, device).run(dish)
+    except DishError as error:
+        typer.echo(f"Could not estimate {dish.id}: {error}", err=True)
+        raise typer.Exit(1) from error
 
     view = next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
     output.mkdir(parents=True, exist_ok=True)
@@ -181,9 +185,13 @@ def calibrate(
     from weighealthy.experiments.calibration import fit_calibration
     from weighealthy.experiments.runner import load_records
 
-    calibration = fit_calibration(
-        load_records(run_dir), Nutrition5k(root).labels(), FoodTable.load()
-    )
+    try:
+        calibration = fit_calibration(
+            load_records(run_dir), Nutrition5k(root).labels(), FoodTable.load()
+        )
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
     calibration.save(output)
     typer.echo(f"Measured density for {len(calibration.densities)} Vocabulary entries.")
 
@@ -284,6 +292,8 @@ def baseline_vlm(
     root: DataRoot = None,
     split: str = "test",
     captures: Annotated[Path | None, typer.Option(help="Use this captures directory.")] = None,
+    shard_index: int = 0,
+    shard_count: int = 1,
     limit: int | None = None,
     views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,
     device: str = "cuda",
@@ -297,7 +307,16 @@ def baseline_vlm(
         pipeline_config.recognizer.model, device, pipeline_config.recognizer.max_views
     )
     _run_estimator(
-        estimator, pipeline_config, output, root, split, captures, 0, 1, limit, views_root
+        estimator,
+        pipeline_config,
+        output,
+        root,
+        split,
+        captures,
+        shard_index,
+        shard_count,
+        limit,
+        views_root,
     )
 
 

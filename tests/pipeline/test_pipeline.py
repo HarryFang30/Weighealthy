@@ -3,7 +3,7 @@ import pytest
 
 from fakes import FakeRecognizer, FakeReconstructor, FakeSegmenter, FixedAnchor
 from synthetic import top_down_scene
-from weighealthy.domain import Dish, View, ViewKind, ViewMasks
+from weighealthy.domain import Dish, DishError, View, ViewKind, ViewMasks
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline import Pipeline, PipelineConfig
 from weighealthy.pipeline.cache import StageCache, stage_key
@@ -57,6 +57,19 @@ def test_cache_round_trips_masks(tmp_path):
     assert loaded["A_001"].foods["brown rice"].tolist() == mask.tolist()
     assert loaded["A_001"].vessel.tolist() == (~mask).tolist()
     assert loaded["A_001"].card is None
+
+
+def test_pipeline_reports_a_dish_with_no_food_masks():
+    reconstruction, _, _ = top_down_scene()
+    pipeline = Pipeline(
+        recognizer=FakeRecognizer(["rice"]),
+        segmenter=FakeSegmenter({"top": ViewMasks(foods={})}),
+        reconstructor=FakeReconstructor(reconstruction),
+        anchor=FixedAnchor(0.5),
+        table=FoodTable.load(),
+    )
+    with pytest.raises(DishError, match="rice"):
+        pipeline.run(DISH)
 
 
 def test_stage_key_depends_on_settings():

@@ -11,6 +11,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from weighealthy.domain import DishError
+
+MIN_FRAME_POINTS = 100
 PLANE_TOLERANCE_M = 0.004
 PLANE_ITERATIONS = 300
 MAX_FIT_POINTS = 50_000
@@ -48,6 +51,9 @@ class SupportSurface:
 
 def fit_dish_frame(support: np.ndarray, camera_centers: np.ndarray, seed: int = 0) -> DishFrame:
     """Fit the dominant plane through the support points with RANSAC."""
+    if len(support) < MIN_FRAME_POINTS:
+        raise DishError("Too few points around the food to find the Vessel's orientation.")
+
     rng = np.random.default_rng(seed)
     if len(support) > MAX_FIT_POINTS:
         support = support[rng.choice(len(support), MAX_FIT_POINTS, replace=False)]

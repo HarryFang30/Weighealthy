@@ -6,7 +6,7 @@ import re
 from collections.abc import Sequence
 from typing import Protocol
 
-from weighealthy.domain import View, ViewKind
+from weighealthy.domain import DishError, View, ViewKind
 
 FOOD_LIST_PROMPT = """\
 These photos show one dish from different angles.
@@ -16,7 +16,7 @@ anything you cannot see.
 Answer only with JSON in this form: {"foods": ["tomato", "lettuce"]}"""
 
 
-class RecognitionError(ValueError):
+class RecognitionError(DishError):
     """The model's answer could not be read as a food list."""
 
 

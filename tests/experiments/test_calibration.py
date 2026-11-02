@@ -25,6 +25,12 @@ def _record(dish_id: str, entry: str, volume: float) -> dict:
     }
 
 
+def test_calibration_needs_successful_estimates():
+    failed = {**_record("d0", "rice", 0.0), "failed": True}
+    with pytest.raises(ValueError, match="successful"):
+        fit_calibration([failed], {}, FoodTable.load())
+
+
 def test_effective_density_comes_from_dominant_dishes_and_spreads_to_the_group():
     table = FoodTable.load()
     labels = {f"d{i}": _label(f"d{i}", "carrot", 100.0) for i in range(3)}

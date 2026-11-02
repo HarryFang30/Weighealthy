@@ -1,0 +1,16 @@
+# Diagnosis only: the overhead depth sensor replaces the reconstruction model for the Top-down
+# View. Compared with single_view.yaml, it shows how much accuracy better geometry could buy.
+# Real captures have no such sensor.
+name: sensor_depth
+views:
+  top_down: true
+  side_count: 0
+recognizer:
+  model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
+segmenter:
+  model: ${WEIGHEALTHY_MODELS}/sam3
+reconstructor:
+  name: sensor
+  model: none
+scale:
+  anchor: metric

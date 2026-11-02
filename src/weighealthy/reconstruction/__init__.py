@@ -27,4 +27,8 @@ def build_reconstructor(name: str, model: str, device: str = "cuda") -> Reconstr
         from weighealthy.reconstruction.depth_anything3 import DepthAnything3Reconstructor
 
         return DepthAnything3Reconstructor(model, device)
+    if name == "sensor":
+        from weighealthy.reconstruction.sensor import SensorDepthReconstructor
+
+        return SensorDepthReconstructor()
     raise ValueError(f"Unknown reconstructor: {name}")

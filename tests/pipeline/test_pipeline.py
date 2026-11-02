@@ -123,6 +123,7 @@ def test_stage_key_depends_on_settings():
         "multi_view",
         "multi_view_omega",
         "multi_view_omega_fused",
+        "sensor_depth",
         "capture_mcard",
         "capture_mcard_single",
     ],

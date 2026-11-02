@@ -138,6 +138,21 @@ def test_collect_points_keeps_only_confident_points():
     assert len(confident.foods[name]) == pytest.approx(len(everything.foods[name]) / 2, rel=0.05)
 
 
+def test_collect_points_drops_pixels_without_a_reading():
+    reconstruction, masks, _ = top_down_scene()
+    view = reconstruction.views[0]
+    confidence = np.ones_like(view.depth)
+    confidence[:, : view.depth.shape[1] // 2] = 0
+    scene = Reconstruction((replace(view, confidence=confidence),), reconstruction.is_metric)
+
+    everything = collect_points(reconstruction, masks, 1.0, confidence_quantile=0.0)
+    with_readings = collect_points(scene, masks, 1.0, confidence_quantile=0.0)
+
+    assert len(with_readings.foods["rice"]) == pytest.approx(
+        len(everything.foods["rice"]) / 2, rel=0.05
+    )
+
+
 def test_collect_points_applies_scale_and_excludes_food_from_support():
     reconstruction, masks, _ = top_down_scene(units_per_meter=2.0)
     points = collect_points(reconstruction, masks, meters_per_unit=0.5)

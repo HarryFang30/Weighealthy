@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 1. **Recognition** names the visible foods, such as tomato, lettuce and chicken, and maps each name to a Vocabulary entry.
-2. **Segmentation** finds each Food Item, the Vessel and, for self-captured Dishes, the MCard in every View.
+2. **Segmentation** finds all food in every View with the prompt "food", divides it among the names from Recognition, and finds the Vessel and, for self-captured Dishes, the MCard.
 3. **Reconstruction** recovers camera poses and depth from the View Set.
 4. **Scale** converts the Reconstruction to meters using a Scale Anchor.
 5. **Estimation** integrates each Food Item's height above the Support Surface into a volume, then applies density and energy per gram from the Food Table.
@@ -38,21 +38,27 @@ conda activate weighealthy
 pip install -r requirements.txt -e .
 ```
 
+`requirements-benchmark.txt` adds the models that only the benchmark uses. Its first lines show one more command for Depth Anything 3.
+
 ### Model weights
+
+Configurations read weights from `$WEIGHEALTHY_MODELS/<model name>`.
 
 | Stage | Model | License | Access |
 |---|---|---|---|
 | Recognition | [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B) | Apache-2.0 | Open |
 | Segmentation | [`facebook/sam3`](https://huggingface.co/facebook/sam3) | SAM License | Request access on Hugging Face |
 | Reconstruction | [`facebook/VGGT-1B`](https://huggingface.co/facebook/VGGT-1B) | CC BY-NC 4.0 | Open |
+| Reconstruction, alternative | [`facebook/VGGT-Omega`](https://huggingface.co/facebook/VGGT-Omega), `vggt_omega_1b_512.pt` | FAIR Noncommercial Research | Request access on Hugging Face |
+| Benchmark only | [`yyfz233/Pi3X`](https://huggingface.co/yyfz233/Pi3X) | CC BY-NC 4.0 | Open |
+| Benchmark only | [`depth-anything/DA3NESTED-GIANT-LARGE-1.1`](https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE-1.1) | CC BY-NC 4.0 | Open |
 
 ```bash
 export WEIGHEALTHY_MODELS=/workspace/models
-export HF_HOME=$WEIGHEALTHY_MODELS/huggingface
-scripts/download_models.sh Qwen/Qwen3.5-4B facebook/VGGT-1B facebook/sam3
+scripts/download_models.sh Qwen/Qwen3.5-4B facebook/VGGT-1B facebook/sam3 facebook/VGGT-Omega:vggt_omega_1b_512.pt
 ```
 
-Where Hugging Face is unreachable, set `HF_ENDPOINT=https://hf-mirror.com` for the open models. The script does not send your token to a mirror, so fetch gated models on a machine with direct access and copy the Hugging Face cache over.
+Gated models need `hf auth login` first. Where Hugging Face is unreachable, set `HF_ENDPOINT=https://hf-mirror.com` for the open models. The script does not send your token to a mirror, so fetch gated models on a machine with direct access and copy their directories over.
 
 ### Data
 
@@ -78,7 +84,7 @@ captures/lunch/views/*.jpg       Side Views
 weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch
 ```
 
-This writes `breakdown.png` and `estimate.json`.
+This writes `breakdown.png` and `estimate.json`. Use `configs/capture_mcard_single.yaml` to estimate from `top.jpg` alone. The command stops with an error if it cannot measure the card. `--fallback-metric` uses a metric model's own scale instead, which is rough at this distance; see [the benchmark record](docs/adr/0001-select-reconstruction-models-by-benchmark.md).
 
 To score many Dishes, add `captures/labels.csv` with the columns `dish_id,mass_g,energy_kcal`, weighing each Dish on a kitchen scale:
 
@@ -92,25 +98,22 @@ weighealthy evaluate --run-dir runs/captures --captures captures
 Each step uses only the data it names, and the test split runs once, after every choice is made.
 
 ```bash
-# 1. Compare reconstruction models and measure the Rig constants for configs/.
-weighealthy benchmark reconstruction --output runs/benchmark \
-    --model vggt=facebook/VGGT-1B --side-views 0 --side-views 8
+# 1. Compare reconstruction models on fixed Dishes and measure the Rig constants for configs/.
+weighealthy benchmark reconstruction --output runs/benchmark --dish-list configs/benchmark_dishes.txt \
+    --model vggt=$WEIGHEALTHY_MODELS/VGGT-1B --side-views 0 --side-views 8
 
-# 2. Fit Effective Density and the Dish correction on the fit split.
-weighealthy run --config configs/multi_view.yaml --split fit --output runs/multi_view_fit --cache runs/cache
-weighealthy calibrate --run-dir runs/multi_view_fit --output runs/multi_view_fit/calibration.json
+# 2. Fit each configuration's calibration and score it on the validation split, across GPUs 0 to 2.
+scripts/run_config.sh configs/multi_view.yaml runs/nutrition5k "0 1 2" fit val
+scripts/run_config.sh configs/multi_view_omega.yaml runs/nutrition5k "0 1 2" fit val
+scripts/run_config.sh configs/single_view.yaml runs/nutrition5k "0 1 2" fit val
 
-# 3. Choose configurations on the validation split, by mass MAE%.
-weighealthy run --config configs/multi_view.yaml --split val --output runs/multi_view_val --cache runs/cache
-weighealthy evaluate --run-dir runs/multi_view_val
-
-# 4. Run the chosen single-view and multi-view configurations on the test split and compare them.
-weighealthy run --config configs/multi_view.yaml --split test --output runs/multi_view_test --cache runs/cache
-weighealthy run --config configs/single_view.yaml --split test --output runs/single_view_test --cache runs/cache
-weighealthy compare --run-a runs/multi_view_test --run-b runs/single_view_test
+# 3. Run the configurations chosen on validation mass MAE% on the test split and compare them.
+scripts/run_config.sh configs/multi_view.yaml runs/nutrition5k "0 1 2" test
+scripts/run_config.sh configs/single_view.yaml runs/nutrition5k "0 1 2" test
+weighealthy compare --run-a runs/nutrition5k/multi_view_test --run-b runs/nutrition5k/single_view_test
 ```
 
-To share a run across GPUs, start one process per GPU with `--shard-index i --shard-count n` and the same `--output`.
+Runs resume where they stopped. Recognition and segmentation results are cached, so configurations that differ only in Reconstruction reuse them. Delete the cache after changing either stage's code.
 
 Metrics follow Nutrition5k's `compute_eval_statistics.py`: MAE and MAE as a percentage of the mean ground truth. A Dish that fails counts as an Estimate of zero and is reported in the failure rate. Pass `--calibration` to `evaluate` to score the Calibrated Estimate.
 
@@ -140,7 +143,7 @@ Each module sits behind a small interface, so models can be swapped through conf
 | [`recognition/`](src/weighealthy/recognition) | `Recognizer` interface, Qwen3.5 model, Vocabulary matching |
 | [`segmentation/`](src/weighealthy/segmentation) | `Segmenter` interface, SAM 3 model, Food Mask merging |
 | [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, image preparation, camera geometry |
-| [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard, Rig and model-metric anchors |
+| [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard, Rig, model-metric and fallback anchors |
 | [`estimation/`](src/weighealthy/estimation) | Labeled points, Support Surface, Food Volume, Food Table, nutrition |
 | [`pipeline/`](src/weighealthy/pipeline) | Configuration, stage orchestration, stage cache |
 | [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration, reconstruction benchmark |
@@ -154,7 +157,8 @@ Each module sits behind a small interface, so models can be swapped through conf
 
 - The four side cameras each sweep 90 degrees but barely move during the first half of a video, so frames are selected by accumulated optical flow.
 - Videos are raw H.264 with about 30 to 50 frames per camera. The last frame is often damaged, so it is dropped and smeared frames are filtered out.
-- Side cameras were mounted upside down early in the collection. Those frames are rotated upright, as measured by `scripts/audit_side_orientation.py`.
+- Side cameras were mounted upside down until early July 2019. Those frames are rotated upright, as measured by `scripts/audit_side_orientation.py`.
+- The overhead sensor is a RealSense D435 with a color focal length of about 615 pixels. The per-pixel area in the Nutrition5k paper implies 465, which does not fit its 4:3 images.
 - Some Dishes lack videos or a top-down capture. Experiments use complete Dishes: 401 in the test split.
 - Consecutive Dishes are often the same Vessel with one more item. Validation holds out whole Scan Chains to avoid leakage.
 

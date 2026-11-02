@@ -36,4 +36,5 @@ Use the terms defined in [GLOSSARY.md](GLOSSARY.md) in code and documentation.
 
 Versions follow [Semantic Versioning](https://semver.org/). A release branch, `chore/release-X.Y.Z`,
 moves the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) under the new version and sets the
-same version in `pyproject.toml`. After it merges, the merge commit on `main` is tagged `vX.Y.Z`.
+same version in `pyproject.toml` and `src/weighealthy/__init__.py`. After it merges, the merge
+commit on `main` is tagged `vX.Y.Z`.

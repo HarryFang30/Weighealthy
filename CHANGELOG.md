@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-02
+
 ### Added
 
 - Fusion: the pipeline can ask Qwen3.5-4B for a Direct Estimate from the Top-down View, and the calibration weighs it against the measured totals to give the Fused Estimate. `configs/multi_view_omega_fused.yaml` uses it, and `calibrate --no-fusion` leaves it out. See [ADR 0006](docs/adr/0006-fuse-the-measured-totals-with-the-direct-estimate.md).
@@ -33,5 +35,6 @@ All notable changes to this project are documented here. The format follows
 - Visualization: teaser-style overlay and result panel.
 - Repository scaffold, tooling and continuous integration.
 
-[Unreleased]: https://github.com/HarryFang30/Weighealthy/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/HarryFang30/Weighealthy/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/HarryFang30/Weighealthy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/HarryFang30/Weighealthy/releases/tag/v0.1.0

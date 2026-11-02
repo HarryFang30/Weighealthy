@@ -34,9 +34,9 @@ The terms above are defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are 
 
 ## Results
 
-These are Nutrition5k's 401 complete test Dishes. Each cell is the mean absolute error per Dish, with that error as a percentage of the mean true value (206 g and 272 kcal) in brackets. The test split has been scored twice, each time after every choice was made on the validation split: first with v0.1.0, then with the Fused Estimate.
+These are Nutrition5k's 401 complete test Dishes. Each cell is the mean absolute error per Dish, with that error as a percentage of the mean true value (206 g and 272 kcal) in brackets. The test split has been scored twice, each time after every choice was made on the validation split: first with v0.1.0, then with the Fused Estimate in v0.2.0.
 
-### Second look: the Fused Estimate
+### Second look: the Fused Estimate, v0.2.0
 
 | Method | Photos | Mass | Energy |
 |---|---|---|---|

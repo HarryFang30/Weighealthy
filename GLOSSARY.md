@@ -96,6 +96,13 @@ An Estimate that uses only published reference values.
 **Calibrated Estimate**:
 An Estimate that also uses values fitted on training Dishes.
 
+**Direct Estimate**:
+The totals of a Dish as a vision-language model states them from the Views, with no geometry.
+_Avoid_: Guess, VLM estimate
+
+**Fused Estimate**:
+A Calibrated Estimate that weighs the measured totals of a Dish against its Direct Estimate.
+
 **Scan Chain**:
 The Dishes produced by adding items one at a time to the same physical Vessel during Nutrition5k's incremental scanning.
 _Avoid_: Sequence, session

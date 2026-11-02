@@ -4,6 +4,9 @@ Effective Density comes from Dishes dominated by one Ingredient: its mass divide
 Volume measured there. It absorbs air gaps and geometry bias, so it is only valid for the pipeline
 configuration it was fitted on. The linear correction then accounts for what no View shows, such
 as oil and dressing. It is fitted by least absolute deviation, the loss the metrics measure.
+
+When a run holds Direct Estimates, a second correction weighs the measured totals against them,
+which gives the Fused Estimate. A Dish without a Direct Estimate keeps the linear correction.
 """
 
 from __future__ import annotations
@@ -11,7 +14,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from statistics import median
 
@@ -36,33 +39,44 @@ class Calibration:
     mass_intercept: float = 0.0
     energy_slope: float = 1.0
     energy_intercept: float = 0.0
+    # Weights on the measured total and on the Direct Estimate, then an intercept.
+    fused_mass: tuple[float, float, float] | None = None
+    fused_energy: tuple[float, float, float] | None = None
 
     def save(self, path: Path) -> None:
         path.write_text(json.dumps(asdict(self), indent=2))
 
     @classmethod
     def load(cls, path: Path) -> Calibration:
-        return cls(**json.loads(path.read_text()))
+        values = json.loads(path.read_text())
+        for name in ("fused_mass", "fused_energy"):
+            if values.get(name) is not None:
+                values[name] = tuple(values[name])
+        return cls(**values)
 
 
 def fit_calibration(
-    records: Iterable[dict], labels: Mapping[str, DishLabel], table: FoodTable
+    records: Iterable[dict], labels: Mapping[str, DishLabel], table: FoodTable, fuse: bool = True
 ) -> Calibration:
+    """Fit on the successful Dishes. With fuse, those with a Direct Estimate fit the fusion."""
     records = [record for record in records if not record["failed"]]
     if len(records) < MIN_CALIBRATION_DISHES:
         raise ValueError(f"Calibration needs successful Estimates; this run has {len(records)}.")
 
     densities = fit_effective_densities(records, labels, table)
-    calibrated = apply_calibration(records, Calibration(densities), table)
+    measured = apply_calibration(records, Calibration(densities), table)
+    mass_slope, mass_intercept = _fit_correction(measured, labels, "mass_g", fused=False)
+    energy_slope, energy_intercept = _fit_correction(measured, labels, "energy_kcal", fused=False)
+    calibration = Calibration(densities, mass_slope, mass_intercept, energy_slope, energy_intercept)
 
-    mass_slope, mass_intercept = _fit_line(
-        [r["mass_g"] for r in calibrated], [labels[r["dish_id"]].mass_g for r in calibrated]
+    with_direct = [record for record in measured if record.get("direct") is not None]
+    if not fuse or len(with_direct) < MIN_CALIBRATION_DISHES:
+        return calibration
+    return replace(
+        calibration,
+        fused_mass=_fit_correction(with_direct, labels, "mass_g", fused=True),
+        fused_energy=_fit_correction(with_direct, labels, "energy_kcal", fused=True),
     )
-    energy_slope, energy_intercept = _fit_line(
-        [r["energy_kcal"] for r in calibrated],
-        [labels[r["dish_id"]].energy_kcal for r in calibrated],
-    )
-    return Calibration(densities, mass_slope, mass_intercept, energy_slope, energy_intercept)
 
 
 def fit_effective_densities(
@@ -115,34 +129,57 @@ def apply_calibration(
             totals["carb_g"] += mass * entry.carb_g_per_g
             totals["protein_g"] += mass * entry.protein_g_per_g
         if not record["failed"]:
-            totals["mass_g"] = max(
-                0.0, calibration.mass_slope * totals["mass_g"] + calibration.mass_intercept
-            )
-            totals["energy_kcal"] = max(
-                0.0,
-                calibration.energy_slope * totals["energy_kcal"] + calibration.energy_intercept,
+            totals["mass_g"], totals["energy_kcal"] = _correct(
+                calibration, totals, record.get("direct")
             )
         results.append({**record, **totals})
     return results
 
 
-def _fit_line(predicted: list[float], truth: list[float]) -> tuple[float, float]:
-    """Fit truth = slope * predicted + intercept by least absolute deviation.
+def _correct(
+    calibration: Calibration, measured: Mapping[str, float], direct: Mapping[str, float] | None
+) -> tuple[float, float]:
+    """Return the corrected mass and energy, fused when both fusion and a Direct Estimate exist."""
+    if calibration.fused_mass is not None and direct is not None:
+        mass = np.dot(calibration.fused_mass, [measured["mass_g"], direct["mass_g"], 1.0])
+        energy = np.dot(
+            calibration.fused_energy, [measured["energy_kcal"], direct["energy_kcal"], 1.0]
+        )
+    else:
+        mass = calibration.mass_slope * measured["mass_g"] + calibration.mass_intercept
+        energy = calibration.energy_slope * measured["energy_kcal"] + calibration.energy_intercept
+    return max(0.0, float(mass)), max(0.0, float(energy))
 
-    A few Dishes with very large errors would pull a least-squares line away from the rest.
+
+def _fit_correction(
+    records: list[dict], labels: Mapping[str, DishLabel], field: str, fused: bool
+) -> tuple[float, ...]:
+    """Fit a label total from the measured one, and from the Direct Estimate too when fused."""
+    inputs = [
+        [record[field], record["direct"][field]] if fused else [record[field]] for record in records
+    ]
+    truth = [getattr(labels[record["dish_id"]], field) for record in records]
+    return _fit_lad(np.array(inputs), truth)
+
+
+def _fit_lad(inputs: np.ndarray, truth: list[float]) -> tuple[float, ...]:
+    """Fit truth = inputs @ weights + intercept by least absolute deviation.
+
+    A few Dishes with very large errors would pull a least-squares fit away from the rest.
+    Returns the weights, then the intercept.
     """
     count = len(truth)
-    design = sparse.csr_matrix(np.column_stack([predicted, np.ones(count)]))
+    design = sparse.csr_matrix(np.column_stack([inputs, np.ones(count)]))
+    width = design.shape[1]
     # Each residual is split into a positive and a negative part, and their sum is minimized.
     identity = sparse.identity(count)
     result = linprog(
-        np.r_[0.0, 0.0, np.ones(2 * count)],
+        np.r_[np.zeros(width), np.ones(2 * count)],
         A_eq=sparse.hstack([design, identity, -identity]),
         b_eq=truth,
-        bounds=[(None, None)] * 2 + [(0, None)] * (2 * count),
+        bounds=[(None, None)] * width + [(0, None)] * (2 * count),
         method="highs",
     )
     if not result.success:
         raise ValueError(f"Could not fit the correction: {result.message}")
-    slope, intercept = result.x[:2]
-    return float(slope), float(intercept)
+    return tuple(float(value) for value in result.x[:width])

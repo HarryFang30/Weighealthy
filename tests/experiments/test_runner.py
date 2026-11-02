@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from weighealthy.domain import Dish, DishEstimate
+from weighealthy.domain import DirectEstimate, Dish, DishEstimate
 from weighealthy.experiments.runner import load_records, run_estimator, shard, totals_frame
 
 
@@ -30,6 +30,18 @@ def test_failed_dishes_count_as_zero_and_are_recorded(tmp_path):
     assert records["bad"]["failed"] is True
     assert records["bad"]["mass_g"] == 0
     assert "no food found" in records["bad"]["error"]
+
+
+def test_records_keep_the_direct_estimate(tmp_path):
+    class WithDirect:
+        def estimate(self, dish: Dish) -> DishEstimate:
+            return DishEstimate(dish.id, direct=DirectEstimate(250.0, 400.0))
+
+    run_estimator(WithDirect(), ["good"], _make_dish, tmp_path / "predictions.jsonl")
+
+    [record] = load_records(tmp_path)
+    assert record["direct"] == {"mass_g": 250.0, "energy_kcal": 400.0}
+    assert record["mass_g"] == 0
 
 
 def test_running_out_of_gpu_memory_stops_the_run_without_recording_the_dish(tmp_path):

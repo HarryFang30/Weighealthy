@@ -37,6 +37,7 @@ def _write_run(run_dir, offset: float) -> None:
             "failed": False,
             "error": "",
             "foods": [],
+            "direct": {"mass_g": mass, "energy_kcal": energy},
         }
         for dish_id, mass, energy in [("dish_1", 200.0, 100.0), ("dish_2", 400.0, 300.0)]
     ]
@@ -150,6 +151,21 @@ def test_calibrate_reports_a_run_with_no_successes(tmp_path):
 
     assert result.exit_code == 1
     assert "successful" in result.output
+
+
+def test_calibrate_fuses_direct_estimates_unless_told_not_to(tmp_path):
+    _write_labels(tmp_path)
+    _write_run(tmp_path / "run", offset=0.0)
+    args = ["calibrate", "--run-dir", str(tmp_path / "run"), "--root", str(tmp_path)]
+
+    fused = runner.invoke(app, [*args, "--output", str(tmp_path / "fused.json")])
+    linear = runner.invoke(app, [*args, "--output", str(tmp_path / "linear.json"), "--no-fusion"])
+
+    assert fused.exit_code == 0, fused.output
+    assert "Fused" in fused.output
+    assert Calibration.load(tmp_path / "fused.json").fused_mass is not None
+    assert linear.exit_code == 0, linear.output
+    assert Calibration.load(tmp_path / "linear.json").fused_mass is None
 
 
 def test_evaluate_writes_metrics(tmp_path):

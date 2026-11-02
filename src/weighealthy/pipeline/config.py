@@ -27,6 +27,12 @@ class RecognizerConfig(_Section):
     max_views: int = 4
 
 
+class DirectConfig(_Section):
+    """Ask the recognizer's model for a Direct Estimate from up to max_views Views."""
+
+    max_views: int = 1
+
+
 class SegmenterConfig(_Section):
     model: str = "facebook/sam3"
     threshold: float = 0.5
@@ -53,6 +59,7 @@ class PipelineConfig(_Section):
     name: str
     views: ViewsConfig = ViewsConfig()
     recognizer: RecognizerConfig = RecognizerConfig()
+    direct: DirectConfig | None = None
     segmenter: SegmenterConfig = SegmenterConfig()
     reconstructor: ReconstructorConfig = ReconstructorConfig()
     scale: ScaleConfig

@@ -17,11 +17,8 @@ import pandas as pd
 
 from weighealthy.data.nutrition5k import DishLabel
 from weighealthy.domain import Dish, ViewKind
+from weighealthy.recognition.base import DIRECT_ESTIMATE_PROMPT
 
-DIRECT_ESTIMATE_PROMPT = """\
-These photos show one dish of food. Estimate the total mass in grams and the total energy in \
-kilocalories of all the food on the dish, including anything mixed in or under other food.
-Answer only with JSON in this form: {"mass_g": 250, "energy_kcal": 400}"""
 RESULT_COLUMNS = ["dish_id", "service", "mode", "mass_g", "energy_kcal", "model", "date"]
 ENERGY_STRATA = 4
 

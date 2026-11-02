@@ -77,4 +77,5 @@ def _to_record(estimate: DishEstimate, failed: bool, error: str) -> dict:
         "failed": failed,
         "error": error,
         "foods": [asdict(food) for food in estimate.foods],
+        "direct": asdict(estimate.direct) if estimate.direct is not None else None,
     }

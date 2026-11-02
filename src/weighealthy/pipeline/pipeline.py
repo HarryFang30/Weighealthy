@@ -1,11 +1,23 @@
-"""The estimation pipeline: recognize, segment, reconstruct, then measure."""
+"""The estimation pipeline: recognize, segment, reconstruct, then measure.
+
+It can also ask the vision-language model for a Direct Estimate, which a calibration may combine
+with the measured totals.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
-from weighealthy.domain import Dish, DishError, DishEstimate, FoodLabel, Reconstruction, ViewMasks
+from weighealthy.domain import (
+    DirectEstimate,
+    Dish,
+    DishError,
+    DishEstimate,
+    FoodLabel,
+    Reconstruction,
+    ViewMasks,
+)
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.estimation.nutrition import estimate_dish
 from weighealthy.estimation.points import collect_points
@@ -16,7 +28,7 @@ from weighealthy.estimation.support import (
 )
 from weighealthy.estimation.volume import integrate_food_volumes
 from weighealthy.pipeline.cache import NoCache, StageCache, stage_key
-from weighealthy.recognition.base import Recognizer
+from weighealthy.recognition.base import DirectEstimator, RecognitionError, Recognizer
 from weighealthy.recognition.vocabulary import Vocabulary
 from weighealthy.reconstruction.base import Reconstructor
 from weighealthy.scale.base import ScaleAnchor
@@ -52,6 +64,8 @@ class Pipeline:
         cache: StageCache | NoCache | None = None,
         recognizer_key: str = "",
         segmenter_key: str = "",
+        direct: DirectEstimator | None = None,
+        direct_key: str = "",
     ) -> None:
         self._recognizer = recognizer
         self._segmenter = segmenter
@@ -65,6 +79,8 @@ class Pipeline:
         self._cache = cache or NoCache()
         self._recognizer_key = recognizer_key
         self._segmenter_key = segmenter_key
+        self._direct = direct
+        self._direct_key = direct_key
 
     def estimate(self, dish: Dish) -> DishEstimate:
         return self.run(dish).estimate
@@ -77,6 +93,13 @@ class Pipeline:
             lambda: self._recognizer.recognize(dish.views),
         )
         labels = tuple(FoodLabel(name, self._vocabulary.match(name)) for name in names)
+        direct = None
+        if self._direct is not None:
+            direct = self._cache.direct_estimate(
+                dish.id,
+                stage_key(model=self._direct_key, views=view_ids),
+                lambda: self._ask_direct(dish),
+            )
         masks = self._cache.masks(
             dish.id,
             stage_key(model=self._segmenter_key, names=names, views=view_ids, card=self._find_card),
@@ -99,9 +122,16 @@ class Pipeline:
         )
         volumes = integrate_food_volumes(local_foods, surface, self._cell_size_m)
         return PipelineResult(
-            estimate=estimate_dish(dish.id, labels, volumes, self._table),
+            estimate=replace(estimate_dish(dish.id, labels, volumes, self._table), direct=direct),
             labels=labels,
             masks=masks,
             reconstruction=reconstruction,
             meters_per_unit=meters_per_unit,
         )
+
+    def _ask_direct(self, dish: Dish) -> DirectEstimate | None:
+        """Return None for an unreadable answer: the measured totals still stand on their own."""
+        try:
+            return self._direct.estimate_totals(dish.views)
+        except RecognitionError:
+            return None

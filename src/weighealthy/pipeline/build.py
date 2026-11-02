@@ -24,12 +24,15 @@ def build_anchor(config: ScaleConfig) -> ScaleAnchor:
 def build_pipeline(
     config: PipelineConfig, device: str = "cuda", cache_dir: Path | None = None
 ) -> Pipeline:
-    from weighealthy.recognition.qwen import QwenRecognizer
+    from weighealthy.recognition.qwen import QwenChat, QwenDirectEstimator, QwenRecognizer
     from weighealthy.reconstruction import build_reconstructor
     from weighealthy.segmentation.sam3 import Sam3Segmenter
 
+    # One copy of the vision-language model answers both questions.
+    chat = QwenChat(config.recognizer.model, device)
+    direct = QwenDirectEstimator(chat, config.direct.max_views) if config.direct else None
     return Pipeline(
-        recognizer=QwenRecognizer(config.recognizer.model, device, config.recognizer.max_views),
+        recognizer=QwenRecognizer(chat, config.recognizer.max_views),
         segmenter=Sam3Segmenter(config.segmenter.model, device, config.segmenter.threshold),
         reconstructor=build_reconstructor(
             config.reconstructor.name, config.reconstructor.model, device
@@ -42,4 +45,6 @@ def build_pipeline(
         cache=StageCache(cache_dir) if cache_dir else NoCache(),
         recognizer_key=config.recognizer.model_dump_json(),
         segmenter_key=config.segmenter.model_dump_json(),
+        direct=direct,
+        direct_key=config.model_dump_json(include={"recognizer": {"model"}, "direct": True}),
     )

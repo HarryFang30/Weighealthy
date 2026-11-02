@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from weighealthy.domain import Reconstruction, View, ViewMasks
+from weighealthy.domain import DirectEstimate, Reconstruction, View, ViewMasks
+from weighealthy.recognition.base import parse_totals
 
 
 class FakeRecognizer:
@@ -15,6 +16,18 @@ class FakeRecognizer:
     def recognize(self, views: Sequence[View]) -> list[str]:
         self.calls += 1
         return self.names
+
+
+class FakeDirectEstimator:
+    """Reads its totals from a fixed model answer."""
+
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.calls = 0
+
+    def estimate_totals(self, views: Sequence[View]) -> DirectEstimate:
+        self.calls += 1
+        return parse_totals(self.answer)
 
 
 class FakeSegmenter:

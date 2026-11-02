@@ -181,6 +181,9 @@ def calibrate(
     run_dir: RunDir,
     root: DataRoot,
     output: Annotated[Path, typer.Option(help="Where to write calibration.json.")],
+    fusion: Annotated[
+        bool, typer.Option(help="Fuse the measured totals with the run's Direct Estimates.")
+    ] = True,
 ) -> None:
     """Fit Effective Density and the Dish-level correction from a run on the fit split."""
     from weighealthy.data.nutrition5k import Nutrition5k
@@ -190,13 +193,15 @@ def calibrate(
 
     try:
         calibration = fit_calibration(
-            load_records(run_dir), Nutrition5k(root).labels(), FoodTable.load()
+            load_records(run_dir), Nutrition5k(root).labels(), FoodTable.load(), fusion
         )
     except ValueError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
     calibration.save(output)
     typer.echo(f"Measured density for {len(calibration.densities)} Vocabulary entries.")
+    if calibration.fused_mass is not None:
+        typer.echo("Fused the measured totals with the Direct Estimates.")
 
 
 @app.command("evaluate")
@@ -307,11 +312,11 @@ def baseline_vlm(
     """Ask the vision-language model for Dish totals directly, with no geometry."""
     from weighealthy.baselines.vlm_direct import VlmDirectEstimator
     from weighealthy.pipeline import PipelineConfig
+    from weighealthy.recognition.qwen import QwenChat, QwenDirectEstimator
 
     pipeline_config = PipelineConfig.from_yaml(config)
-    estimator = VlmDirectEstimator(
-        pipeline_config.recognizer.model, device, pipeline_config.recognizer.max_views
-    )
+    chat = QwenChat(pipeline_config.recognizer.model, device)
+    estimator = VlmDirectEstimator(QwenDirectEstimator(chat, pipeline_config.recognizer.max_views))
     _run_estimator(
         estimator,
         pipeline_config,

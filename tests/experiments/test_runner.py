@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from weighealthy.domain import Dish, DishEstimate
 from weighealthy.experiments.runner import load_records, run_estimator, shard, totals_frame
 
@@ -28,6 +30,17 @@ def test_failed_dishes_count_as_zero_and_are_recorded(tmp_path):
     assert records["bad"]["failed"] is True
     assert records["bad"]["mass_g"] == 0
     assert "no food found" in records["bad"]["error"]
+
+
+def test_running_out_of_gpu_memory_stops_the_run_without_recording_the_dish(tmp_path):
+    class OutOfMemory:
+        def estimate(self, dish: Dish) -> DishEstimate:
+            raise RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")
+
+    output = tmp_path / "predictions.jsonl"
+    with pytest.raises(RuntimeError, match="out of memory"):
+        run_estimator(OutOfMemory(), ["dish"], _make_dish, output)
+    assert load_records(tmp_path) == []
 
 
 def test_runs_resume_without_repeating_finished_dishes(tmp_path):

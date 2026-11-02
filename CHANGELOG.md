@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-02
+
 ### Added
 
 - Data: Nutrition5k labels, resumable downloads, motion-based Side View selection, self-captured Dishes, and Scan Chain validation splits.
@@ -20,3 +22,6 @@ All notable changes to this project are documented here. The format follows
 - Baselines: a kit for hand-run chat baselines and a direct vision-language baseline.
 - Visualization: teaser-style overlay and result panel.
 - Repository scaffold, tooling and continuous integration.
+
+[Unreleased]: https://github.com/HarryFang30/Weighealthy/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/HarryFang30/Weighealthy/releases/tag/v0.1.0

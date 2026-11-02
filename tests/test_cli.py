@@ -7,6 +7,7 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from weighealthy.cli import app
+from weighealthy.experiments.calibration import Calibration
 from weighealthy.pipeline.build import build_anchor
 from weighealthy.scale import CardAnchor, FallbackAnchor, ScaleError
 
@@ -187,16 +188,46 @@ def test_compare_prefers_the_better_run(tmp_path):
     assert "good minus bad = -29.00" in result.output
 
 
-def test_baseline_evaluate_scores_filled_rows(tmp_path):
+def test_compare_applies_a_calibration_to_one_run(tmp_path):
     _write_labels(tmp_path)
-    sheet = tmp_path / "results.csv"
+    _write_run(tmp_path / "good", offset=1.0)
+    _write_run(tmp_path / "bad", offset=30.0)
+    # With no Food Items to rescale, this calibration estimates 200 g for every Dish.
+    Calibration({}, mass_slope=1.0, mass_intercept=200.0).save(tmp_path / "calibration.json")
+
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "--run-a",
+            str(tmp_path / "good"),
+            "--run-b",
+            str(tmp_path / "bad"),
+            "--root",
+            str(tmp_path),
+            "--calibration-a",
+            str(tmp_path / "calibration.json"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "good minus bad = 70.00" in result.output
+
+
+def _write_results(path) -> None:
     pd.DataFrame(
         [
             ["dish_1", "claude", "single", 220.0, 110.0, "opus", "2026-11-02"],
             ["dish_2", "claude", "single", 380.0, 290.0, "opus", "2026-11-02"],
         ],
         columns=["dish_id", "service", "mode", "mass_g", "energy_kcal", "model", "date"],
-    ).to_csv(sheet, index=False)
+    ).to_csv(path, index=False)
+
+
+def test_baseline_evaluate_scores_filled_rows(tmp_path):
+    _write_labels(tmp_path)
+    sheet = tmp_path / "results.csv"
+    _write_results(sheet)
 
     result = runner.invoke(
         app, ["baseline", "evaluate", "--results", str(sheet), "--root", str(tmp_path)]
@@ -204,3 +235,32 @@ def test_baseline_evaluate_scores_filled_rows(tmp_path):
 
     assert result.exit_code == 0, result.output
     assert "claude_single" in result.output
+
+
+def test_baseline_evaluate_needs_one_calibration_per_run(tmp_path):
+    _write_labels(tmp_path)
+    _write_results(tmp_path / "results.csv")
+    _write_run(tmp_path / "multi", offset=1.0)
+    _write_run(tmp_path / "single", offset=1.0)
+    Calibration({}).save(tmp_path / "calibration.json")
+
+    result = runner.invoke(
+        app,
+        [
+            "baseline",
+            "evaluate",
+            "--results",
+            str(tmp_path / "results.csv"),
+            "--root",
+            str(tmp_path),
+            "--compare-run",
+            str(tmp_path / "multi"),
+            "--compare-run",
+            str(tmp_path / "single"),
+            "--calibration",
+            str(tmp_path / "calibration.json"),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "one --calibration per --compare-run" in result.output

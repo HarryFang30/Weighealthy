@@ -208,16 +208,9 @@ def evaluate(
 ) -> None:
     """Score one run and write metrics.json next to its predictions."""
     from weighealthy.evaluation.metrics import error_metrics, metrics_table
-    from weighealthy.experiments.runner import load_records, totals_frame
+    from weighealthy.experiments.runner import totals_frame
 
-    records = load_records(run_dir)
-    if calibration is not None:
-        from weighealthy.estimation.food_table import FoodTable
-        from weighealthy.experiments.calibration import Calibration, apply_calibration
-
-        records = apply_calibration(records, Calibration.load(calibration), FoodTable.load())
-
-    predicted = totals_frame(records)
+    predicted = totals_frame(_load_run(run_dir, calibration))
     metrics = error_metrics(predicted, _truth(root, captures, predicted.index))
     name = "metrics_calibrated.json" if calibration else "metrics.json"
     (run_dir / name).write_text(json.dumps(metrics, indent=2))
@@ -230,13 +223,15 @@ def compare(
     run_b: RunDir,
     root: DataRoot,
     field: str = "mass_g",
+    calibration_a: Annotated[Path | None, typer.Option(help="Apply this calibration to A.")] = None,
+    calibration_b: Annotated[Path | None, typer.Option(help="Apply this calibration to B.")] = None,
 ) -> None:
     """Compare two runs on their shared Dishes. A negative difference favors the first run."""
     from weighealthy.evaluation.metrics import paired_difference
-    from weighealthy.experiments.runner import load_records, totals_frame
+    from weighealthy.experiments.runner import totals_frame
 
-    frame_a = totals_frame(load_records(run_a))
-    frame_b = totals_frame(load_records(run_b))
+    frame_a = totals_frame(_load_run(run_a, calibration_a))
+    frame_b = totals_frame(_load_run(run_b, calibration_b))
     truth = _truth(root, None, frame_a.index.intersection(frame_b.index))
     result = paired_difference(frame_a, frame_b, truth, field)
     typer.echo(
@@ -272,18 +267,26 @@ def baseline_evaluate(
     results: Annotated[Path, typer.Option(help="The filled-in results.csv.")],
     root: DataRoot,
     compare_run: Annotated[list[Path], typer.Option(help="Pipeline runs to score too.")] = (),
+    calibration: Annotated[
+        list[Path], typer.Option(help="One calibration per --compare-run, in the same order.")
+    ] = (),
 ) -> None:
     """Score hand-run baselines, and pipeline runs on the same Dishes."""
     from weighealthy.baselines.manual_kit import load_results
     from weighealthy.evaluation.metrics import error_metrics, metrics_table
-    from weighealthy.experiments.runner import load_records, totals_frame
+    from weighealthy.experiments.runner import totals_frame
+
+    if calibration and len(calibration) != len(compare_run):
+        typer.echo("Pass one --calibration per --compare-run, or none.", err=True)
+        raise typer.Exit(1)
 
     frames = load_results(results)
     shared = sorted({dish_id for frame in frames.values() for dish_id in frame.index})
     truth = _truth(root, None, shared)
     rows = {name: error_metrics(frame, truth) for name, frame in frames.items()}
-    for run_dir in compare_run:
-        frame = totals_frame(load_records(run_dir))
+    calibrations = calibration or [None] * len(compare_run)
+    for run_dir, run_calibration in zip(compare_run, calibrations, strict=True):
+        frame = totals_frame(_load_run(run_dir, run_calibration))
         rows[run_dir.name] = error_metrics(frame.loc[frame.index.intersection(shared)], truth)
     typer.echo(metrics_table(rows))
 
@@ -366,6 +369,20 @@ def _dish_source(config, root: Path | None, split: str, captures: Path | None, v
     return split_dishes(dataset, Split(split)), lambda dish_id: dataset.dish(
         dish_id, spec, views_root
     )
+
+
+def _load_run(run_dir: Path, calibration: Path | None) -> list[dict]:
+    """Read a run's records, as Calibrated Estimates when a calibration is given."""
+    from weighealthy.experiments.runner import load_records
+
+    records = load_records(run_dir)
+    if calibration is None:
+        return records
+
+    from weighealthy.estimation.food_table import FoodTable
+    from weighealthy.experiments.calibration import Calibration, apply_calibration
+
+    return apply_calibration(records, Calibration.load(calibration), FoodTable.load())
 
 
 def _truth(root: Path | None, captures: Path | None, dish_ids):

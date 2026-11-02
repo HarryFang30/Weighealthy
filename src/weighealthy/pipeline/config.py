@@ -46,6 +46,7 @@ class ScaleConfig(_Section):
 
 class EstimationConfig(_Section):
     cell_size_m: float = 0.002
+    confidence_quantile: float = 0.25
 
 
 class PipelineConfig(_Section):

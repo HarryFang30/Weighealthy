@@ -28,6 +28,7 @@ def collect_points(
     reconstruction: Reconstruction,
     masks: Mapping[str, ViewMasks],
     meters_per_unit: float,
+    confidence_quantile: float = CONFIDENCE_QUANTILE,
 ) -> DishPoints:
     foods: dict[str, list[np.ndarray]] = defaultdict(list)
     vessel: list[np.ndarray] = []
@@ -35,7 +36,7 @@ def collect_points(
 
     for view in reconstruction.views:
         view_masks = masks[view.view_id]
-        reliable = view.confidence >= np.quantile(view.confidence, CONFIDENCE_QUANTILE)
+        reliable = view.confidence >= np.quantile(view.confidence, confidence_quantile)
         any_food = np.zeros(view.depth.shape, dtype=bool)
         for name, mask in view_masks.foods.items():
             food = resample_to_view(mask, view)

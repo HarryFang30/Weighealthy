@@ -13,3 +13,5 @@ reconstructor:
 scale:
   anchor: rig
   meters_per_unit: 0.375
+estimation:
+  confidence_quantile: 0.5

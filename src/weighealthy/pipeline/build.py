@@ -37,6 +37,7 @@ def build_pipeline(
         anchor=build_anchor(config.scale),
         table=FoodTable.load(),
         cell_size_m=config.estimation.cell_size_m,
+        confidence_quantile=config.estimation.confidence_quantile,
         find_card=config.scale.anchor == "card",
         cache=StageCache(cache_dir) if cache_dir else NoCache(),
         recognizer_key=config.recognizer.model_dump_json(),

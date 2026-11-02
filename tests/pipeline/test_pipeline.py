@@ -64,7 +64,9 @@ def test_stage_key_depends_on_settings():
     assert stage_key(a=1) != stage_key(a=2)
 
 
-@pytest.mark.parametrize("name", ["single_view", "multi_view", "capture_mcard"])
+@pytest.mark.parametrize(
+    "name", ["single_view", "multi_view", "capture_mcard", "capture_mcard_single"]
+)
 def test_shipped_configs_load(name):
     config = PipelineConfig.from_yaml(f"configs/{name}.yaml")
     assert config.name == name

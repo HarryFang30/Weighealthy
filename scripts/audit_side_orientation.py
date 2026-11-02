@@ -5,6 +5,7 @@ scene toward the ring of cameras above it. Prints one line per Dish with a value
 positive means upright, negative means upside down.
 
 Usage: python scripts/audit_side_orientation.py DATA_ROOT VIEWS_ROOT [--limit 60]
+           [--since TIMESTAMP] [--until TIMESTAMP]
 """
 
 from __future__ import annotations
@@ -44,6 +45,8 @@ def main() -> None:
     parser.add_argument("data_root", type=Path)
     parser.add_argument("views_root", type=Path)
     parser.add_argument("--limit", type=int, default=60)
+    parser.add_argument("--since", type=int, default=0)
+    parser.add_argument("--until", type=int, default=2**62)
     parser.add_argument("--model", default="facebook/VGGT-1B")
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
@@ -51,8 +54,9 @@ def main() -> None:
     dataset = Nutrition5k(args.data_root)
     dish_ids = [
         dish_id
-        for dish_id in sorted(dataset.split(OfficialSplit.DEPTH_TRAIN))
+        for dish_id in sorted(dataset.split(OfficialSplit.RGB_TRAIN))
         if len(dataset.available_cameras(dish_id)) == 4
+        and args.since <= int(dish_id.removeprefix("dish_")) <= args.until
     ]
     step = max(1, len(dish_ids) // args.limit)
     reconstructor = build_reconstructor("vggt", args.model, args.device)

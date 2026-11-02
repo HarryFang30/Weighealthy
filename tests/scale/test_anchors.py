@@ -38,8 +38,8 @@ def test_rectangle_extent_measures_a_rotated_tilted_card():
 
     long_side, short_side = rectangle_extent(points)
 
-    assert long_side == pytest.approx(8.0, rel=0.03)
-    assert short_side == pytest.approx(5.0, rel=0.03)
+    assert long_side == pytest.approx(8.0, rel=0.02)
+    assert short_side == pytest.approx(5.0, rel=0.02)
 
 
 def _card_scene(units_per_meter: float) -> tuple[Reconstruction, dict[str, ViewMasks]]:
@@ -64,7 +64,7 @@ def _card_scene(units_per_meter: float) -> tuple[Reconstruction, dict[str, ViewM
 
 def test_card_anchor_recovers_the_scale():
     reconstruction, masks = _card_scene(units_per_meter=2.5)
-    assert CardAnchor().meters_per_unit(reconstruction, masks) == pytest.approx(0.4, rel=0.05)
+    assert CardAnchor().meters_per_unit(reconstruction, masks) == pytest.approx(0.4, rel=0.02)
 
 
 def test_card_anchor_rejects_a_wrong_shape_and_a_missing_card():
@@ -77,20 +77,9 @@ def test_card_anchor_rejects_a_wrong_shape_and_a_missing_card():
         CardAnchor().meters_per_unit(reconstruction, {"top": ViewMasks(foods={})})
 
 
-def test_rig_anchor_uses_the_camera_ring_when_side_views_exist():
-    angles = np.linspace(0, 2 * np.pi, 8, endpoint=False)
-    views = [_view("top", np.array([0.0, 0.0, 5.0]))]
-    views += [
-        _view(f"s{i}", np.array([2 * np.cos(a), 2 * np.sin(a), 1.0])) for i, a in enumerate(angles)
-    ]
-    anchor = RigAnchor(side_radius_m=0.3, border_depth_m=0.41)
-    assert anchor.meters_per_unit(Reconstruction(tuple(views)), {}) == pytest.approx(0.15)
-
-
-def test_rig_anchor_uses_the_background_for_the_top_view_alone():
-    reconstruction, _, _ = top_down_scene(units_per_meter=2.0)
-    anchor = RigAnchor(side_radius_m=0.3, border_depth_m=0.4)
-    assert anchor.meters_per_unit(reconstruction, {}) == pytest.approx(0.5, rel=0.01)
+def test_rig_anchor_returns_its_calibrated_factor():
+    reconstruction, _, _ = top_down_scene()
+    assert RigAnchor(meters_per_unit=0.35).meters_per_unit(reconstruction, {}) == 0.35
 
 
 def test_model_metric_anchor_needs_a_metric_model():

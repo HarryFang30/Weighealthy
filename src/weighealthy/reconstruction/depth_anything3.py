@@ -14,7 +14,7 @@ from weighealthy.reconstruction.images import crop_to_common_aspect
 class DepthAnything3Reconstructor:
     def __init__(self, model: str, device: str) -> None:
         self._model = DepthAnything3.from_pretrained(model).to(device)
-        self._is_metric = "NESTED" in model.upper() or "METRIC" in model.upper()
+        self._is_metric = "NESTED" in model.upper()
 
     def reconstruct(self, views: Sequence[View]) -> Reconstruction:
         cropped = crop_to_common_aspect(views)

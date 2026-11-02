@@ -6,6 +6,7 @@ quadratic surface follows the curve under the food.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
@@ -18,6 +19,7 @@ FLAT_SHARE = 0.5
 TRIM_ROUNDS = 3
 TRIM_DEVIATIONS = 2.5
 BELOW_SUPPORT_MARGIN = 0.5
+FOOD_BOTTOM_PERCENTILE = 2
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,22 @@ def fit_support_surface(local_support: np.ndarray) -> SupportSurface:
         coefficients=coefficients,
         lowest=float(lowest - BELOW_SUPPORT_MARGIN * (highest - lowest)),
         highest=float(highest),
+    )
+
+
+def settle_under_food(surface: SupportSurface, local_foods: Iterable[np.ndarray]) -> SupportSurface:
+    """Lower the surface when food lies below it, as when only a Vessel's rim is visible."""
+    points = np.concatenate(list(local_foods))
+    if not len(points):
+        return surface
+    residuals = points[:, 2] - surface.height_at(points[:, 0], points[:, 1])
+    offset = np.percentile(residuals, FOOD_BOTTOM_PERCENTILE)
+    if offset >= -PLANE_TOLERANCE_M:
+        return surface
+    coefficients = surface.coefficients.copy()
+    coefficients[0] += offset
+    return SupportSurface(
+        coefficients, float(surface.lowest + offset), float(surface.highest + offset)
     )
 
 

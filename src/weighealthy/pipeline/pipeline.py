@@ -9,7 +9,11 @@ from weighealthy.domain import Dish, DishEstimate, FoodLabel, Reconstruction, Vi
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.estimation.nutrition import estimate_dish
 from weighealthy.estimation.points import collect_points
-from weighealthy.estimation.support import fit_dish_frame, fit_support_surface
+from weighealthy.estimation.support import (
+    fit_dish_frame,
+    fit_support_surface,
+    settle_under_food,
+)
 from weighealthy.estimation.volume import integrate_food_volumes
 from weighealthy.pipeline.cache import NoCache, StageCache, stage_key
 from weighealthy.recognition.base import Recognizer
@@ -84,12 +88,11 @@ class Pipeline:
         meters_per_unit = self._anchor.meters_per_unit(reconstruction, masks)
         points = collect_points(reconstruction, masks, meters_per_unit)
         frame = fit_dish_frame(points.support, points.camera_centers)
-        surface = fit_support_surface(frame.to_local(points.support))
-        volumes = integrate_food_volumes(
-            {name: frame.to_local(found) for name, found in points.foods.items()},
-            surface,
-            self._cell_size_m,
+        local_foods = {name: frame.to_local(found) for name, found in points.foods.items()}
+        surface = settle_under_food(
+            fit_support_surface(frame.to_local(points.support)), local_foods.values()
         )
+        volumes = integrate_food_volumes(local_foods, surface, self._cell_size_m)
         return PipelineResult(
             estimate=estimate_dish(dish.id, labels, volumes, self._table),
             labels=labels,

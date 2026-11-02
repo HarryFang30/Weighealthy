@@ -36,7 +36,12 @@ def integrate_food_volumes(
     origin = all_points[:, :2].min(axis=0)
     shape = tuple(((all_points[:, :2].max(axis=0) - origin) / cell_size_m).astype(int) + 1)
 
-    tops = np.stack([_top_surface(local_foods[name], origin, shape, cell_size_m) for name in names])
+    surfaces = [_top_surfaces(local_foods[name], origin, shape, cell_size_m) for name in names]
+    observed = np.stack([seen for seen, _ in surfaces])
+    filled = np.stack([gaps_closed for _, gaps_closed in surfaces])
+
+    # A food seen in a column outranks a neighbor's gap filled across it.
+    tops = np.where(np.isfinite(observed).any(axis=0), observed, filled)
     covered = np.isfinite(tops).any(axis=0)
     winner = np.argmax(np.nan_to_num(tops, nan=-np.inf), axis=0)
     top = np.take_along_axis(tops, winner[None], axis=0)[0]
@@ -52,10 +57,10 @@ def integrate_food_volumes(
     return volumes
 
 
-def _top_surface(
+def _top_surfaces(
     points: np.ndarray, origin: np.ndarray, shape: tuple[int, int], cell_size_m: float
-) -> np.ndarray:
-    """Return a robust top height per cell, filling small gaps; NaN where there is no food."""
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return robust top heights per cell, as observed and with small gaps closed; NaN if none."""
     cells = ((points[:, :2] - origin) / cell_size_m).astype(int)
     flat = np.ravel_multi_index((cells[:, 0], cells[:, 1]), shape)
     order = np.lexsort((points[:, 2], flat))
@@ -70,12 +75,8 @@ def _top_surface(
     surface.ravel()[sorted_cells[starts[enough]]] = tops[enough]
 
     observed = np.isfinite(surface)
-    footprint = ndimage.binary_closing(observed, iterations=CLOSING_CELLS)
-    footprint = ndimage.binary_fill_holes(footprint | observed)
-    if observed.any():
-        nearest = ndimage.distance_transform_edt(
-            ~observed, return_distances=False, return_indices=True
-        )
-        filled = surface[tuple(nearest)]
-        surface = np.where(footprint, filled, np.nan)
-    return surface
+    if not observed.any():
+        return surface, surface
+    footprint = ndimage.binary_closing(observed, iterations=CLOSING_CELLS) | observed
+    nearest = ndimage.distance_transform_edt(~observed, return_distances=False, return_indices=True)
+    return surface, np.where(footprint, surface[tuple(nearest)], np.nan)

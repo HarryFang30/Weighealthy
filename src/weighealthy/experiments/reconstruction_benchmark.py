@@ -2,7 +2,8 @@
 
 Each model reconstructs a View Set that includes the Top-down View. Its depth for that View is
 aligned to the sensor by one scale factor and then compared, focusing on height above the Vessel,
-which is what Food Volume depends on. The same run records whether the Rig gives a stable scale.
+which is what Food Volume depends on. The scale factor itself is the Rig constant: a fixed Rig
+makes it nearly the same for every Dish, so its median replaces the sensor at test time.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import pandas as pd
 from PIL import Image
 
 from weighealthy.data.nutrition5k import Nutrition5k, OfficialSplit, ViewSetSpec
-from weighealthy.domain import Reconstruction
+from weighealthy.domain import ReconstructedView
 from weighealthy.reconstruction import build_reconstructor
 from weighealthy.reconstruction.geometry import resample_to_view
 
@@ -28,7 +29,9 @@ BACKGROUND_MARGIN_M = 0.02
 FOOD_MIN_HEIGHT_M = 0.005
 PLANE_TOLERANCE_M = 0.003
 PLANE_ITERATIONS = 300
-BORDER_FRACTION = 0.08
+# RealSense D435 color stream at 640 by 480. The Nutrition5k paper's per-pixel area instead implies
+# 465 px, which spreads the sensor's 69 degree 16:9 field of view across the 4:3 image's 640 pixels.
+SENSOR_FOCAL_PX = 615.0
 
 
 @dataclass(frozen=True)
@@ -73,8 +76,14 @@ def fit_depth_plane(depth: np.ndarray, region: np.ndarray, seed: int = 0) -> np.
     return coefficients[0] * all_columns + coefficients[1] * all_rows + coefficients[2]
 
 
-def compare_depth(predicted: np.ndarray, sensor: np.ndarray) -> dict[str, float]:
-    """Score predicted depth against the sensor after aligning scale over the dish region."""
+def compare_depth(
+    predicted: np.ndarray, sensor: np.ndarray, predicted_focal: float, sensor_focal: float
+) -> dict[str, float]:
+    """Score predicted depth against the sensor after aligning scale over the dish region.
+
+    Volume sums height times each pixel's footprint under each camera's own focal length, over
+    every pixel either depth map places above the Vessel, so focal errors and misplaced food count.
+    """
     region = dish_region(sensor) & (predicted > 0)
     scale = float(np.median(sensor[region] / predicted[region]))
     aligned = predicted * scale
@@ -82,43 +91,38 @@ def compare_depth(predicted: np.ndarray, sensor: np.ndarray) -> dict[str, float]
     sensor_height = fit_depth_plane(sensor, region) - sensor
     predicted_height = fit_depth_plane(aligned, region) - aligned
     food = region & (sensor_height > FOOD_MIN_HEIGHT_M)
-    total_sensor = float(sensor_height[food].sum())
-    total_predicted = float(np.maximum(predicted_height[food], 0).sum())
+    either = region & (food | (predicted_height > FOOD_MIN_HEIGHT_M))
 
+    sensor_area = (sensor / sensor_focal) ** 2
+    predicted_area = (aligned / predicted_focal) ** 2
+    sensor_volume = float((np.maximum(sensor_height, 0) * sensor_area)[either].sum())
+    predicted_volume = float((np.maximum(predicted_height, 0) * predicted_area)[either].sum())
+
+    has_food = food.any() and sensor_volume > 0
     return {
         "scale": scale,
         "depth_mae_mm": float(np.abs(aligned - sensor)[region].mean() * 1000),
         "abs_rel": float((np.abs(aligned - sensor)[region] / sensor[region]).mean()),
-        "height_mae_mm": float(np.abs(predicted_height - sensor_height)[food].mean() * 1000),
-        "volume_error_pct": abs(total_predicted - total_sensor) / total_sensor * 100,
+        "height_mae_mm": (
+            float(np.abs(predicted_height - sensor_height)[food].mean() * 1000)
+            if has_food
+            else np.nan
+        ),
+        "volume_ratio": predicted_volume / sensor_volume if has_food else np.nan,
+        "volume_error_pct": (
+            abs(predicted_volume - sensor_volume) / sensor_volume * 100 if has_food else np.nan
+        ),
     }
 
 
-def rig_scale_terms(
-    reconstruction: Reconstruction, top_view_id: str, scale: float, sensor: np.ndarray
-) -> dict[str, float]:
-    """Measure Rig quantities in meters to see how stable each is across Dishes."""
-    top = reconstruction.view(top_view_id)
-    width = top.depth.shape[1]
-    strip = max(1, int(BORDER_FRACTION * width))
-    border_columns = np.r_[0:strip, width - strip : width]
-    sensor_border = sensor[:, border_columns]
-    terms = {
-        "border_depth_m": float(np.median(top.depth[:, border_columns])) * scale,
-        "sensor_border_depth_m": float(np.median(sensor_border[sensor_border > 0])),
-    }
-    side_centers = [
-        view.world_from_camera[:3, 3]
-        for view in reconstruction.views
-        if view.view_id != top_view_id
-    ]
-    if side_centers:
-        centroid = np.mean(side_centers, axis=0)
-        radius = np.linalg.norm(np.stack(side_centers) - centroid, axis=1).mean()
-        top_distance = np.linalg.norm(top.world_from_camera[:3, 3] - centroid)
-        terms["rig_radius_m"] = float(radius) * scale
-        terms["top_camera_distance_m"] = float(top_distance) * scale
-    return terms
+def view_focal_length(view: ReconstructedView) -> float:
+    """Recover a View's focal length in depth-map pixels from its points and pose."""
+    height, width = view.depth.shape
+    columns = np.arange(width) - width / 2
+    camera = (view.points - view.world_from_camera[:3, 3]) @ view.world_from_camera[:3, :3]
+    off_axis = np.abs(columns) > width / 4
+    ratios = columns[off_axis] * camera[:, off_axis, 2] / camera[:, off_axis, 0]
+    return float(np.nanmedian(ratios))
 
 
 def benchmark_dishes(
@@ -155,14 +159,19 @@ def run_benchmark(
 
                 top = reconstruction.view("top")
                 sensor = resample_to_view(sensor_full, top)
-                metrics = compare_depth(top.depth, sensor)
+                map_width = top.depth.shape[1]
+                crop_width = top.crop_box[2] - top.crop_box[0]
+                focal = view_focal_length(top)
+                metrics = compare_depth(
+                    top.depth, sensor, focal, SENSOR_FOCAL_PX * map_width / crop_width
+                )
                 rows.append(
                     {
                         "model": candidate.name,
                         "side_views": side_count,
                         "dish_id": dish_id,
+                        "top_focal_px": focal * crop_width / map_width,
                         **metrics,
-                        **rig_scale_terms(reconstruction, "top", metrics["scale"], sensor),
                         "seconds": seconds,
                         "peak_gpu_gb": torch.cuda.max_memory_allocated() / 1e9,
                     }
@@ -173,15 +182,28 @@ def run_benchmark(
 
 
 def summarize(results: pd.DataFrame) -> pd.DataFrame:
-    """Median of each metric per configuration, plus the spread of the Rig quantities."""
-    metrics = ["height_mae_mm", "volume_error_pct", "depth_mae_mm", "abs_rel", "scale"]
+    """Median of each metric per configuration, and what a fixed scale and calibration leave.
+
+    With one scale for all Dishes, volume changes with the cube of each Dish's scale error. The
+    remaining median bias is what Effective Density removes, so the residual error is the part
+    that calibration cannot fix.
+    """
+    metrics = [
+        "height_mae_mm",
+        "volume_error_pct",
+        "volume_ratio",
+        "depth_mae_mm",
+        "abs_rel",
+        "scale",
+        "top_focal_px",
+    ]
     timing = ["seconds", "peak_gpu_gb"]
     grouped = results.groupby(["model", "side_views"])
     summary = grouped[metrics + timing].median()
-    for column in ("rig_radius_m", "top_camera_distance_m", "border_depth_m"):
-        if column in results:
-            summary[f"{column}_median"] = grouped[column].median()
-            summary[f"{column}_spread_pct"] = grouped[column].apply(_relative_spread)
+    summary["scale_spread_pct"] = grouped["scale"].apply(_relative_spread)
+    summary["calibrated_volume_error_pct"] = grouped[["volume_ratio", "scale"]].apply(
+        _calibrated_volume_error
+    )
     return summary.sort_values("height_mae_mm")
 
 
@@ -194,6 +216,11 @@ def parse_candidates(
         name, model = spec.split("=", 1)
         candidates.append(Candidate(name, (aliases or {}).get(model, model)))
     return candidates
+
+
+def _calibrated_volume_error(group: pd.DataFrame) -> float:
+    ratio = group["volume_ratio"] * (group["scale"].median() / group["scale"]) ** 3
+    return float((ratio / ratio.median() - 1).abs().median() * 100)
 
 
 def _relative_spread(values: pd.Series) -> float:

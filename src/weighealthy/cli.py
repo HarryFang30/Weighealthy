@@ -224,8 +224,11 @@ def evaluate(
     metrics = error_metrics(predicted, _truth(root, captures, predicted.index))
     if captures is None:
         from weighealthy.data.nutrition5k import Nutrition5k
+        from weighealthy.estimation.food_table import FoodTable
 
-        metrics |= food_metrics(records, Nutrition5k(root).labels())
+        table = FoodTable.load()
+        groups = {name: table.record(name).group for name in table.names}
+        metrics |= food_metrics(records, Nutrition5k(root).labels(), groups)
     name = f"metrics_{calibration.stem}.json" if calibration else "metrics.json"
     (run_dir / name).write_text(json.dumps(metrics, indent=2))
     typer.echo(metrics_table({run_dir.name: metrics}))

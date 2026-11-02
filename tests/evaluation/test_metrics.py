@@ -71,20 +71,35 @@ def test_food_errors_count_misses_and_extra_foods_in_full():
 
 
 def test_a_dish_without_food_items_misses_its_whole_mass():
-    metrics = food_metrics([{"dish_id": "d0", "foods": []}], _labels())
+    metrics = food_metrics([{"dish_id": "d0", "foods": []}], _labels(), {"rice": "grains"})
     assert metrics["food_error_g"] == pytest.approx(150.0)
     assert metrics["food_error_pct"] == pytest.approx(100.0)
     assert metrics["recognized_share"] == 0.0
+    assert metrics["group_split_error"] == 1.0
+
+
+def test_group_split_error_compares_shares_not_totals():
+    groups = {"rice": "grains", "chicken": "meats", "cheese": "cheese"}
+    record = {"dish_id": "d0", "foods": [_food("rice", 100.0), _food("cheese", 50.0)]}
+    doubled = {"dish_id": "d0", "foods": [_food("rice", 200.0), _food("cheese", 100.0)]}
+
+    split = food_errors([record], _labels(), groups).loc["d0", "group_split_error"]
+
+    # Grains are 2/3 against 0.8, cheese 1/3 against 0, and meats 0 against 0.2.
+    assert split == pytest.approx(0.5 * (0.8 - 2 / 3 + 1 / 3 + 0.2))
+    assert food_errors([doubled], _labels(), groups).loc["d0", "group_split_error"] == (
+        pytest.approx(split)
+    )
 
 
 def test_metrics_table_adds_the_per_food_error_when_present():
     truth = _frame([100.0], [100.0])
     table = metrics_table(
         {
-            "a": {**error_metrics(truth, truth), "food_error_g": 12.5},
+            "a": {**error_metrics(truth, truth), "food_error_g": 12.5, "group_split_error": 0.25},
             "b": error_metrics(truth, truth),
         }
     )
-    assert "Per-food error (g)" in table
-    assert "| 12.5 |" in table
-    assert "| - |" in table
+    assert "Per-food error (g) | Group split |" in table
+    assert "| 12.5 | 0.250 |" in table
+    assert "| - | - |" in table

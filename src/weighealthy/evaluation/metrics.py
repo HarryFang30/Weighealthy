@@ -6,6 +6,7 @@ mean of per-Dish percentages.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 
 import numpy as np
@@ -48,6 +49,51 @@ def error_metrics(predicted: pd.DataFrame, truth: pd.DataFrame) -> dict[str, flo
     return metrics
 
 
+def food_errors(records: Iterable[dict], labels: Mapping[str, DishLabel]) -> pd.DataFrame:
+    """Compare each Vocabulary entry's estimated mass with the grams of its Ingredients.
+
+    Ingredients match Vocabulary entries by name. A Food Item that matches no Ingredient, and an
+    Ingredient that no Food Item names, count in full, so Ingredients no View shows, such as oil,
+    set a floor. Returns, per Dish, food_error_g summed over entries, true_g, and recognized_share:
+    the share of the true mass whose entry was named.
+    """
+    rows = []
+    for record in records:
+        estimated: dict[str, float] = defaultdict(float)
+        for food in record["foods"]:
+            estimated[food["label"]["vocabulary_entry"]] += food["mass_g"]
+        true: dict[str, float] = defaultdict(float)
+        for ingredient in labels[record["dish_id"]].ingredients:
+            true[ingredient.name] += ingredient.grams
+        total = sum(true.values())
+        rows.append(
+            {
+                "dish_id": record["dish_id"],
+                "food_error_g": sum(
+                    abs(estimated.get(entry, 0.0) - true.get(entry, 0.0))
+                    for entry in estimated.keys() | true.keys()
+                ),
+                "true_g": total,
+                "recognized_share": (
+                    sum(grams for entry, grams in true.items() if entry in estimated) / total
+                    if total
+                    else np.nan
+                ),
+            }
+        )
+    return pd.DataFrame(rows).set_index("dish_id")
+
+
+def food_metrics(records: Iterable[dict], labels: Mapping[str, DishLabel]) -> dict[str, float]:
+    """Return the mean per-food error, as grams and as a percentage of the mean true mass."""
+    errors = food_errors(records, labels)
+    return {
+        "food_error_g": float(errors["food_error_g"].mean()),
+        "food_error_pct": float(errors["food_error_g"].mean() / errors["true_g"].mean() * 100),
+        "recognized_share": float(errors["recognized_share"].mean()),
+    }
+
+
 def paired_difference(
     predicted_a: pd.DataFrame,
     predicted_b: pd.DataFrame,
@@ -78,15 +124,23 @@ def paired_difference(
 
 def metrics_table(rows: Mapping[str, Mapping[str, float]]) -> str:
     """Format named metric results as a Markdown table."""
+    per_food = any("food_error_g" in metrics for metrics in rows.values())
+    header = (
+        "| Run | Dishes | Mass MAE (g) | Mass MAE% | Energy MAE (kcal) | Energy MAE% | Failures |"
+    )
     lines = [
-        "| Run | Dishes | Mass MAE (g) | Mass MAE% | Energy MAE (kcal) | Energy MAE% | Failures |",
-        "|---|---|---|---|---|---|---|",
+        header + (" Per-food error (g) |" if per_food else ""),
+        "|---|---|---|---|---|---|---|" + ("---|" if per_food else ""),
     ]
     for name, metrics in rows.items():
-        lines.append(
+        line = (
             f"| {name} | {metrics['dishes']:.0f} "
             f"| {metrics['mass_g_mae']:.1f} | {metrics['mass_g_mae_pct']:.1f}% "
             f"| {metrics['energy_kcal_mae']:.1f} | {metrics['energy_kcal_mae_pct']:.1f}% "
             f"| {metrics.get('failure_rate', 0.0) * 100:.1f}% |"
         )
+        if per_food:
+            food_error = metrics.get("food_error_g")
+            line += f" {food_error:.1f} |" if food_error is not None else " - |"
+        lines.append(line)
     return "\n".join(lines)

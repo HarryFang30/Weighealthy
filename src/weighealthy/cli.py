@@ -214,12 +214,18 @@ def evaluate(
     """Score one run and write metrics.json next to its predictions.
 
     With a calibration the file is named after it, so one run can be scored with several.
+    Nutrition5k runs are also scored per food, against each Dish's Ingredients.
     """
-    from weighealthy.evaluation.metrics import error_metrics, metrics_table
+    from weighealthy.evaluation.metrics import error_metrics, food_metrics, metrics_table
     from weighealthy.experiments.runner import totals_frame
 
-    predicted = totals_frame(_load_run(run_dir, calibration))
+    records = _load_run(run_dir, calibration)
+    predicted = totals_frame(records)
     metrics = error_metrics(predicted, _truth(root, captures, predicted.index))
+    if captures is None:
+        from weighealthy.data.nutrition5k import Nutrition5k
+
+        metrics |= food_metrics(records, Nutrition5k(root).labels())
     name = f"metrics_{calibration.stem}.json" if calibration else "metrics.json"
     (run_dir / name).write_text(json.dumps(metrics, indent=2))
     typer.echo(metrics_table({run_dir.name: metrics}))

@@ -115,24 +115,34 @@ def fit_effective_densities(
 def apply_calibration(
     records: Iterable[dict], calibration: Calibration, table: FoodTable
 ) -> list[dict]:
-    """Recompute Dish totals from stored Food Volumes without re-running any model."""
+    """Recompute Food Item and Dish totals from stored Food Volumes without re-running any model.
+
+    The Dish-level correction applies to the Dish totals only, so Food Items keep the masses that
+    Effective Density gives.
+    """
     adjusted = table.with_densities(calibration.densities)
     results = []
     for record in records:
         totals = dict.fromkeys(("mass_g", "energy_kcal", "fat_g", "carb_g", "protein_g"), 0.0)
+        foods = []
         for food in record["foods"]:
             entry = adjusted.record(food["label"]["vocabulary_entry"])
             mass = food["volume_ml"] * entry.density_g_per_ml
-            totals["mass_g"] += mass
-            totals["energy_kcal"] += mass * entry.energy_kcal_per_g
-            totals["fat_g"] += mass * entry.fat_g_per_g
-            totals["carb_g"] += mass * entry.carb_g_per_g
-            totals["protein_g"] += mass * entry.protein_g_per_g
+            amounts = {
+                "mass_g": mass,
+                "energy_kcal": mass * entry.energy_kcal_per_g,
+                "fat_g": mass * entry.fat_g_per_g,
+                "carb_g": mass * entry.carb_g_per_g,
+                "protein_g": mass * entry.protein_g_per_g,
+            }
+            foods.append({**food, **amounts})
+            for field, amount in amounts.items():
+                totals[field] += amount
         if not record["failed"]:
             totals["mass_g"], totals["energy_kcal"] = _correct(
                 calibration, totals, record.get("direct")
             )
-        results.append({**record, **totals})
+        results.append({**record, **totals, "foods": foods})
     return results
 
 

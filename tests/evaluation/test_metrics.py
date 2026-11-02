@@ -1,7 +1,14 @@
 import pandas as pd
 import pytest
 
-from weighealthy.evaluation.metrics import error_metrics, metrics_table, paired_difference
+from weighealthy.data.nutrition5k import DishLabel, IngredientLabel
+from weighealthy.evaluation.metrics import (
+    error_metrics,
+    food_errors,
+    food_metrics,
+    metrics_table,
+    paired_difference,
+)
 
 
 def _frame(mass: list[float], energy: list[float], **extra) -> pd.DataFrame:
@@ -38,3 +45,46 @@ def test_metrics_table_lists_each_run():
     table = metrics_table({"multi_view": error_metrics(truth, truth)})
     assert "multi_view" in table
     assert "0.0%" in table
+    assert "Per-food" not in table
+
+
+def _food(entry: str, mass: float) -> dict:
+    return {"label": {"name": entry, "vocabulary_entry": entry}, "mass_g": mass}
+
+
+def _labels() -> dict[str, DishLabel]:
+    ingredients = (
+        IngredientLabel("i1", "rice", 120.0, 0.0),
+        IngredientLabel("i2", "chicken", 30.0, 0.0),
+    )
+    return {"d0": DishLabel("d0", 0.0, 150.0, 0.0, 0.0, 0.0, ingredients)}
+
+
+def test_food_errors_count_misses_and_extra_foods_in_full():
+    record = {"dish_id": "d0", "foods": [_food("rice", 100.0), _food("cheese", 50.0)]}
+
+    errors = food_errors([record], _labels())
+
+    # Rice is 20 g short, cheese is not on the Dish, and chicken was not named.
+    assert errors.loc["d0", "food_error_g"] == pytest.approx(20.0 + 50.0 + 30.0)
+    assert errors.loc["d0", "recognized_share"] == pytest.approx(120.0 / 150.0)
+
+
+def test_a_dish_without_food_items_misses_its_whole_mass():
+    metrics = food_metrics([{"dish_id": "d0", "foods": []}], _labels())
+    assert metrics["food_error_g"] == pytest.approx(150.0)
+    assert metrics["food_error_pct"] == pytest.approx(100.0)
+    assert metrics["recognized_share"] == 0.0
+
+
+def test_metrics_table_adds_the_per_food_error_when_present():
+    truth = _frame([100.0], [100.0])
+    table = metrics_table(
+        {
+            "a": {**error_metrics(truth, truth), "food_error_g": 12.5},
+            "b": error_metrics(truth, truth),
+        }
+    )
+    assert "Per-food error (g)" in table
+    assert "| 12.5 |" in table
+    assert "| - |" in table

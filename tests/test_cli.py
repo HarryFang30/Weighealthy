@@ -179,6 +179,8 @@ def test_evaluate_writes_metrics(tmp_path):
     metrics = json.loads((run_dir / "metrics.json").read_text())
     assert metrics["mass_g_mae"] == 30.0
     assert metrics["mass_g_mae_pct"] == 10.0
+    # The run names no Food Items, so each Dish misses all of its rice.
+    assert metrics["food_error_g"] == 300.0
     assert "run" in result.output
 
 

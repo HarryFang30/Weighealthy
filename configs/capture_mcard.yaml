@@ -1,0 +1,7 @@
+# Self-captured photos with an MCard beside the Vessel.
+name: capture_mcard
+reconstructor:
+  name: vggt
+  model: facebook/VGGT-1B
+scale:
+  anchor: card

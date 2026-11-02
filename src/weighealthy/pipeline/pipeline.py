@@ -1,0 +1,99 @@
+"""The estimation pipeline: recognize, segment, reconstruct, then measure."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from weighealthy.domain import Dish, DishEstimate, FoodLabel, Reconstruction, ViewMasks
+from weighealthy.estimation.food_table import FoodTable
+from weighealthy.estimation.nutrition import estimate_dish
+from weighealthy.estimation.points import collect_points
+from weighealthy.estimation.support import fit_dish_frame, fit_support_surface
+from weighealthy.estimation.volume import integrate_food_volumes
+from weighealthy.pipeline.cache import NoCache, StageCache, stage_key
+from weighealthy.recognition.base import Recognizer
+from weighealthy.recognition.vocabulary import Vocabulary
+from weighealthy.reconstruction.base import Reconstructor
+from weighealthy.scale.base import ScaleAnchor
+from weighealthy.segmentation.base import Segmenter
+
+
+class DishEstimator(Protocol):
+    """Anything that produces an Estimate for a Dish, such as the pipeline or a baseline."""
+
+    def estimate(self, dish: Dish) -> DishEstimate: ...
+
+
+@dataclass(frozen=True)
+class PipelineResult:
+    estimate: DishEstimate
+    labels: tuple[FoodLabel, ...]
+    masks: dict[str, ViewMasks]
+    reconstruction: Reconstruction
+    meters_per_unit: float
+
+
+class Pipeline:
+    def __init__(
+        self,
+        recognizer: Recognizer,
+        segmenter: Segmenter,
+        reconstructor: Reconstructor,
+        anchor: ScaleAnchor,
+        table: FoodTable,
+        cell_size_m: float = 0.002,
+        find_card: bool = False,
+        cache: StageCache | NoCache | None = None,
+        recognizer_key: str = "",
+        segmenter_key: str = "",
+    ) -> None:
+        self._recognizer = recognizer
+        self._segmenter = segmenter
+        self._reconstructor = reconstructor
+        self._anchor = anchor
+        self._table = table
+        self._vocabulary = Vocabulary(table.names)
+        self._cell_size_m = cell_size_m
+        self._find_card = find_card
+        self._cache = cache or NoCache()
+        self._recognizer_key = recognizer_key
+        self._segmenter_key = segmenter_key
+
+    def estimate(self, dish: Dish) -> DishEstimate:
+        return self.run(dish).estimate
+
+    def run(self, dish: Dish) -> PipelineResult:
+        view_ids = [view.id for view in dish.views]
+        names = self._cache.food_names(
+            dish.id,
+            stage_key(model=self._recognizer_key, views=view_ids),
+            lambda: self._recognizer.recognize(dish.views),
+        )
+        labels = tuple(FoodLabel(name, self._vocabulary.match(name)) for name in names)
+        masks = self._cache.masks(
+            dish.id,
+            stage_key(model=self._segmenter_key, names=names, views=view_ids, card=self._find_card),
+            lambda: {
+                view.id: self._segmenter.segment(view, names, self._find_card)
+                for view in dish.views
+            },
+        )
+
+        reconstruction = self._reconstructor.reconstruct(dish.views)
+        meters_per_unit = self._anchor.meters_per_unit(reconstruction, masks)
+        points = collect_points(reconstruction, masks, meters_per_unit)
+        frame = fit_dish_frame(points.support, points.camera_centers)
+        surface = fit_support_surface(frame.to_local(points.support))
+        volumes = integrate_food_volumes(
+            {name: frame.to_local(found) for name, found in points.foods.items()},
+            surface,
+            self._cell_size_m,
+        )
+        return PipelineResult(
+            estimate=estimate_dish(dish.id, labels, volumes, self._table),
+            labels=labels,
+            masks=masks,
+            reconstruction=reconstruction,
+            meters_per_unit=meters_per_unit,
+        )

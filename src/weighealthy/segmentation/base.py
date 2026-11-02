@@ -45,12 +45,12 @@ def food_masks_in_region(
     """
     candidates = {}
     for name, (masks, scores) in detections.items():
+        if len(masks) == 0:
+            continue
         kept = masks
         if food_region is not None:
             kept = np.where((scores >= confident_score)[:, None, None], masks, masks & food_region)
-        merged = merge_instances(kept, scores)
-        if merged is not None:
-            candidates[name] = merged
+        candidates[name] = merge_instances(kept, scores)
 
     foods = exclusive_food_masks(candidates)
     if food_region is None or not detections:

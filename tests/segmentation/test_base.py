@@ -75,7 +75,8 @@ def test_unclaimed_food_joins_the_nearest_food_mask():
 
 def test_a_food_region_with_no_named_mask_goes_to_the_first_name():
     region = np.array([[True, True, False]])
-    empty = (np.zeros((0, 1, 3), dtype=bool), np.zeros(0))
+    # With no detections, SAM 3 returns an empty stack at its own mask size, not the image's.
+    empty = (np.zeros((0, 288, 288), dtype=bool), np.zeros(0))
     masks = food_masks_in_region({"pork ribs": empty, "cabbage": empty}, region, CONFIDENT)
     assert list(masks) == ["pork ribs"]
     assert masks["pork ribs"].tolist() == region.tolist()

@@ -1,7 +1,7 @@
 """Text-prompted segmentation with SAM 3 through Hugging Face Transformers.
 
-The image model uses the checkpoints in `facebook/sam3`. The checkpoints in `facebook/sam3.1` are
-built for the official video predictor and do not load in this model.
+The image model uses the checkpoint in `facebook/sam3`. The one in `facebook/sam3.1` is built for
+the official video predictor and has no Transformers integration; see docs/adr/0004.
 """
 
 from __future__ import annotations

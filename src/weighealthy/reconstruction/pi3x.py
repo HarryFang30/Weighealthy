@@ -47,5 +47,6 @@ class Pi3xReconstructor:
                 )
                 for i, view in enumerate(views)
             ),
-            is_metric=True,
+            # Its approximate metric scale read Dishes about nine times too large at plate distance.
+            is_metric=False,
         )

@@ -21,7 +21,10 @@ DataRoot = Annotated[Path, typer.Option(envvar="WEIGHEALTHY_DATA", help="Nutriti
 ConfigPath = Annotated[Path, typer.Option(help="Pipeline configuration YAML.")]
 RunDir = Annotated[Path, typer.Option(help="Directory holding a run's predictions.")]
 FallbackMetric = Annotated[
-    bool, typer.Option(help="If no MCard can be measured, use a metric model's own scale.")
+    bool,
+    typer.Option(
+        help="If no MCard can be measured, use a metric model's scale. See docs/adr/0001."
+    ),
 ]
 
 

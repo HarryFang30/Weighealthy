@@ -8,7 +8,7 @@ recognizer:
 segmenter:
   model: ${WEIGHEALTHY_MODELS}/sam3
 reconstructor:
-  name: vggt_omega
-  model: ${WEIGHEALTHY_MODELS}/VGGT-Omega/vggt_omega_1b_512.pt
+  name: vggt
+  model: ${WEIGHEALTHY_MODELS}/VGGT-1B
 scale:
   anchor: card

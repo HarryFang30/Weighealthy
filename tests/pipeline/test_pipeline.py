@@ -78,7 +78,8 @@ def test_stage_key_depends_on_settings():
 
 
 @pytest.mark.parametrize(
-    "name", ["single_view", "multi_view", "capture_mcard", "capture_mcard_single"]
+    "name",
+    ["single_view", "multi_view", "multi_view_omega", "capture_mcard", "capture_mcard_single"],
 )
 def test_shipped_configs_load(name):
     config = PipelineConfig.from_yaml(f"configs/{name}.yaml")

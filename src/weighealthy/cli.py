@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 from pathlib import Path
 from typing import Annotated
@@ -11,10 +12,14 @@ import typer
 app = typer.Typer(no_args_is_help=True, help=__doc__)
 data_app = typer.Typer(no_args_is_help=True, help="Download and inspect datasets.")
 benchmark_app = typer.Typer(no_args_is_help=True, help="Compare models on real data.")
+baseline_app = typer.Typer(no_args_is_help=True, help="Run and score end-to-end baselines.")
 app.add_typer(data_app, name="data")
 app.add_typer(benchmark_app, name="benchmark")
+app.add_typer(baseline_app, name="baseline")
 
 DataRoot = Annotated[Path, typer.Option(envvar="WEIGHEALTHY_DATA", help="Nutrition5k directory.")]
+ConfigPath = Annotated[Path, typer.Option(help="Pipeline configuration YAML.")]
+RunDir = Annotated[Path, typer.Option(help="Directory holding a run's predictions.")]
 
 
 @data_app.command("download")
@@ -72,6 +77,272 @@ def benchmark_reconstruction(
     summary = benchmark.summarize(results)
     summary.to_csv(output / "summary.csv")
     typer.echo(summary.round(3).to_string())
+
+
+@app.command("estimate")
+def estimate(
+    config: ConfigPath,
+    capture: Annotated[Path, typer.Option(help="One Dish's capture directory.")],
+    output: Annotated[Path, typer.Option(help="Directory for the overlay and JSON.")],
+    device: str = "cuda",
+) -> None:
+    """Estimate one self-captured Dish and render its breakdown."""
+    from dataclasses import asdict
+
+    from weighealthy.data.captures import load_capture
+    from weighealthy.domain import ViewKind
+    from weighealthy.pipeline import PipelineConfig
+    from weighealthy.pipeline.build import build_pipeline
+    from weighealthy.viz.overlay import render_breakdown
+
+    pipeline_config = PipelineConfig.from_yaml(config)
+    dish = load_capture(
+        capture,
+        include_top_down=pipeline_config.views.top_down,
+        include_side=pipeline_config.views.side_count != 0,
+    )
+    result = build_pipeline(pipeline_config, device).run(dish)
+
+    view = next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
+    output.mkdir(parents=True, exist_ok=True)
+    render_breakdown(view.path, result.masks[view.id].foods, result.estimate).save(
+        output / "breakdown.png"
+    )
+    (output / "estimate.json").write_text(
+        json.dumps(
+            {
+                "mass_g": result.estimate.mass_g,
+                "energy_kcal": result.estimate.energy_kcal,
+                "foods": [asdict(food) for food in result.estimate.foods],
+            },
+            indent=2,
+        )
+    )
+    typer.echo(f"{result.estimate.mass_g:.0f} g, {result.estimate.energy_kcal:.0f} kcal")
+
+
+@app.command("run")
+def run(
+    config: ConfigPath,
+    output: RunDir,
+    root: DataRoot = None,
+    split: Annotated[str, typer.Option(help="fit, val or test.")] = "val",
+    captures: Annotated[Path | None, typer.Option(help="Use this captures directory.")] = None,
+    shard_index: int = 0,
+    shard_count: int = 1,
+    limit: int | None = None,
+    views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,
+    cache: Annotated[Path | None, typer.Option(help="Stage cache directory.")] = None,
+    device: str = "cuda",
+) -> None:
+    """Run the pipeline over a dataset split or a captures directory."""
+    from weighealthy.pipeline import PipelineConfig
+    from weighealthy.pipeline.build import build_pipeline
+
+    pipeline_config = PipelineConfig.from_yaml(config)
+    estimator = build_pipeline(pipeline_config, device, cache)
+    _run_estimator(
+        estimator,
+        pipeline_config,
+        output,
+        root,
+        split,
+        captures,
+        shard_index,
+        shard_count,
+        limit,
+        views_root,
+    )
+
+
+@app.command("calibrate")
+def calibrate(run_dir: RunDir, root: DataRoot, output: Path) -> None:
+    """Fit Effective Density and the Dish-level correction from a run on the fit split."""
+    from weighealthy.data.nutrition5k import Nutrition5k
+    from weighealthy.estimation.food_table import FoodTable
+    from weighealthy.experiments.calibration import fit_calibration
+    from weighealthy.experiments.runner import load_records
+
+    calibration = fit_calibration(
+        load_records(run_dir), Nutrition5k(root).labels(), FoodTable.load()
+    )
+    calibration.save(output)
+    typer.echo(f"Measured density for {len(calibration.densities)} Vocabulary entries.")
+
+
+@app.command("evaluate")
+def evaluate(
+    run_dir: RunDir,
+    root: DataRoot = None,
+    captures: Annotated[Path | None, typer.Option(help="Score against labels.csv here.")] = None,
+    calibration: Annotated[Path | None, typer.Option(help="Apply this calibration.")] = None,
+) -> None:
+    """Score one run and write metrics.json next to its predictions."""
+    from weighealthy.evaluation.metrics import error_metrics, metrics_table
+    from weighealthy.experiments.runner import load_records, totals_frame
+
+    records = load_records(run_dir)
+    if calibration is not None:
+        from weighealthy.estimation.food_table import FoodTable
+        from weighealthy.experiments.calibration import Calibration, apply_calibration
+
+        records = apply_calibration(records, Calibration.load(calibration), FoodTable.load())
+
+    predicted = totals_frame(records)
+    metrics = error_metrics(predicted, _truth(root, captures, predicted.index))
+    name = "metrics_calibrated.json" if calibration else "metrics.json"
+    (run_dir / name).write_text(json.dumps(metrics, indent=2))
+    typer.echo(metrics_table({run_dir.name: metrics}))
+
+
+@app.command("compare")
+def compare(
+    run_a: RunDir,
+    run_b: RunDir,
+    root: DataRoot,
+    field: str = "mass_g",
+) -> None:
+    """Compare two runs on their shared Dishes. A negative difference favors the first run."""
+    from weighealthy.evaluation.metrics import paired_difference
+    from weighealthy.experiments.runner import load_records, totals_frame
+
+    frame_a = totals_frame(load_records(run_a))
+    frame_b = totals_frame(load_records(run_b))
+    truth = _truth(root, None, frame_a.index.intersection(frame_b.index))
+    result = paired_difference(frame_a, frame_b, truth, field)
+    typer.echo(
+        f"{field}: {run_a.name} minus {run_b.name} = {result['difference']:.2f} "
+        f"(95% CI {result['ci_low']:.2f} to {result['ci_high']:.2f}, "
+        f"{result['dishes']:.0f} Dishes)"
+    )
+
+
+@baseline_app.command("export")
+def baseline_export(
+    root: DataRoot,
+    output: Path,
+    dishes: int = 50,
+    side_count: int = 8,
+    views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,
+) -> None:
+    """Write a kit for running baselines by hand on a fixed sample of test Dishes."""
+    from weighealthy.baselines.manual_kit import export_kit, sample_dishes
+    from weighealthy.data.nutrition5k import Nutrition5k, ViewSetSpec
+    from weighealthy.experiments.splits import Split, split_dishes
+
+    dataset = Nutrition5k(root)
+    sampled = sample_dishes(split_dishes(dataset, Split.TEST), dataset.labels(), dishes)
+    spec = ViewSetSpec(top_down=True, side_count=side_count)
+    decoded = views_root or output / "views"
+    export_kit((dataset.dish(dish_id, spec, decoded) for dish_id in sampled), output)
+    typer.echo(f"Wrote {len(sampled)} Dishes to {output}. Fill in {output / 'results.csv'}.")
+
+
+@baseline_app.command("evaluate")
+def baseline_evaluate(
+    results: Annotated[Path, typer.Option(help="The filled-in results.csv.")],
+    root: DataRoot,
+    compare_run: Annotated[list[Path], typer.Option(help="Pipeline runs to score too.")] = (),
+) -> None:
+    """Score hand-run baselines, and pipeline runs on the same Dishes."""
+    from weighealthy.baselines.manual_kit import load_results
+    from weighealthy.evaluation.metrics import error_metrics, metrics_table
+    from weighealthy.experiments.runner import load_records, totals_frame
+
+    frames = load_results(results)
+    shared = sorted({dish_id for frame in frames.values() for dish_id in frame.index})
+    truth = _truth(root, None, shared)
+    rows = {name: error_metrics(frame, truth) for name, frame in frames.items()}
+    for run_dir in compare_run:
+        frame = totals_frame(load_records(run_dir))
+        rows[run_dir.name] = error_metrics(frame.loc[frame.index.intersection(shared)], truth)
+    typer.echo(metrics_table(rows))
+
+
+@baseline_app.command("vlm")
+def baseline_vlm(
+    config: ConfigPath,
+    output: RunDir,
+    root: DataRoot = None,
+    split: str = "test",
+    captures: Annotated[Path | None, typer.Option(help="Use this captures directory.")] = None,
+    limit: int | None = None,
+    views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,
+    device: str = "cuda",
+) -> None:
+    """Ask the vision-language model for Dish totals directly, with no geometry."""
+    from weighealthy.baselines.vlm_direct import VlmDirectEstimator
+    from weighealthy.pipeline import PipelineConfig
+
+    pipeline_config = PipelineConfig.from_yaml(config)
+    estimator = VlmDirectEstimator(
+        pipeline_config.recognizer.model, device, pipeline_config.recognizer.max_views
+    )
+    _run_estimator(
+        estimator, pipeline_config, output, root, split, captures, 0, 1, limit, views_root
+    )
+
+
+def _run_estimator(
+    estimator,
+    config,
+    output: Path,
+    root: Path | None,
+    split: str,
+    captures: Path | None,
+    shard_index: int,
+    shard_count: int,
+    limit: int | None,
+    views_root: Path | None,
+) -> None:
+    from weighealthy.experiments.runner import run_estimator, shard
+
+    dish_ids, make_dish = _dish_source(
+        config, root, split, captures, views_root or output / "views"
+    )
+    selected = shard(dish_ids[:limit], shard_index, shard_count)
+    run_estimator(estimator, selected, make_dish, output / f"predictions.shard{shard_index}.jsonl")
+
+
+def _dish_source(config, root: Path | None, split: str, captures: Path | None, views_root: Path):
+    from weighealthy.data.captures import load_capture
+    from weighealthy.data.nutrition5k import Nutrition5k, ViewSetSpec
+    from weighealthy.experiments.splits import Split, split_dishes
+
+    if captures is not None:
+        dish_ids = sorted(path.name for path in captures.iterdir() if path.is_dir())
+
+        def make_capture(dish_id: str):
+            return load_capture(
+                captures / dish_id,
+                include_top_down=config.views.top_down,
+                include_side=config.views.side_count != 0,
+            )
+
+        return dish_ids, make_capture
+
+    dataset = Nutrition5k(root)
+    spec = ViewSetSpec(config.views.top_down, config.views.side_count)
+    return split_dishes(dataset, Split(split)), lambda dish_id: dataset.dish(
+        dish_id, spec, views_root
+    )
+
+
+def _truth(root: Path | None, captures: Path | None, dish_ids):
+    import pandas as pd
+
+    from weighealthy.data.captures import load_capture_labels
+    from weighealthy.data.nutrition5k import Nutrition5k
+    from weighealthy.evaluation.metrics import truth_frame
+
+    if captures is not None:
+        labels = load_capture_labels(captures)
+        rows = {
+            dish_id: {"mass_g": labels[dish_id].mass_g, "energy_kcal": labels[dish_id].energy_kcal}
+            for dish_id in dish_ids
+        }
+        return pd.DataFrame.from_dict(rows, orient="index")
+    return truth_frame(Nutrition5k(root).labels(), dish_ids)
 
 
 if __name__ == "__main__":

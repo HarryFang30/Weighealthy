@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Diagnosis: `configs/sensor_depth.yaml` runs the pipeline on Nutrition5k's overhead depth sensor instead of a reconstruction model. With nine Views, VGGT-Omega already matches the sensor on calibrated mass, so the reconstruction models stay as they are; see [ADR 0007](docs/adr/0007-work-on-the-volume-model-not-the-reconstruction.md).
+- Evaluation: on Nutrition5k, `evaluate` also scores each Food Item against the Dish's Ingredients, and reports the group split, the share of mass placed in the wrong food group.
+
+### Changed
+
+- Calibration recomputes Food Item masses with Effective Density, not only the Dish totals.
+- Points with zero confidence, which mark missing sensor readings, are no longer collected.
+
 ## [0.2.0] - 2026-11-02
 
 ### Added

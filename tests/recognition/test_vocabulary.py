@@ -3,6 +3,9 @@ import pytest
 from weighealthy.recognition.vocabulary import UNKNOWN, Vocabulary
 
 NAMES = [
+    "bell peppers",
+    "blueberries",
+    "blueberry pie",
     "brown rice",
     "cherry tomatoes",
     "chicken",
@@ -12,6 +15,8 @@ NAMES = [
     "grilled chicken",
     "lettuce",
     "mixed greens",
+    "mushroom",
+    "pepper",
     "pineapple",
     "rice",
     "salmon",
@@ -35,6 +40,11 @@ NAMES = [
         ("spinach", "spinach (raw)"),
         ("egg", "eggs"),
         ("salad greens", "mixed greens"),
+        ("blueberry", "blueberries"),
+        ("mushrooms", "mushroom"),
+        ("peppers", "bell peppers"),
+        ("pepper", "bell peppers"),
+        ("red peppers", "bell peppers"),
         ("kung pao chicken", "chicken"),
         ("grilled salmon fillet", "salmon"),
         ("zzz unknown thing", UNKNOWN),

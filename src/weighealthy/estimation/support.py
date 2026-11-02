@@ -1,7 +1,10 @@
 """Find the Vessel's orientation and the Support Surface that food rests on.
 
-Most of a plate's visible surface lies on one plane. Where it does not, as inside a bowl, a
-quadratic surface follows the curve under the food.
+Most of a plate's visible surface lies on one plane, but that plane can be a raised rim held
+above the floor the food rests on, so the support drops to the floor seen next to the food.
+Where most of the surface is not flat, as inside a bowl, a quadratic surface follows the curve
+under the food. It stops at the lowest point seen, since continuing the curve below it
+over-counted food in bowls on Nutrition5k.
 """
 
 from __future__ import annotations
@@ -10,6 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from weighealthy.domain import DishError
 
@@ -21,8 +25,11 @@ MIN_SURFACE_POINTS = 200
 FLAT_SHARE = 0.5
 TRIM_ROUNDS = 3
 TRIM_DEVIATIONS = 2.5
-BELOW_SUPPORT_MARGIN = 0.5
 FOOD_BOTTOM_PERCENTILE = 2
+FLOOR_RADIUS_M = 0.02
+FLOOR_PERCENTILE = 5
+MIN_FLOOR_POINTS = 50
+MAX_TREE_POINTS = 20_000
 
 
 @dataclass(frozen=True)
@@ -76,12 +83,18 @@ def fit_dish_frame(support: np.ndarray, camera_centers: np.ndarray, seed: int = 
     return DishFrame(origin=origin, axes=axes)
 
 
-def fit_support_surface(local_support: np.ndarray) -> SupportSurface:
-    """Fit the plane z = 0 when most points lie on it, otherwise a trimmed quadratic surface."""
+def fit_support_surface(
+    local_support: np.ndarray, local_foods: Iterable[np.ndarray] = ()
+) -> SupportSurface:
+    """Fit the plane z = 0, lowered to the floor beside the food, when most points lie on it.
+
+    Otherwise fit a trimmed quadratic surface that stays within the heights it was fitted on.
+    """
     x, y, z = local_support.T
     on_plane = np.abs(z) < PLANE_TOLERANCE_M
     if len(z) < MIN_SURFACE_POINTS or on_plane.mean() >= FLAT_SHARE:
-        return SupportSurface(np.zeros(6), 0.0, 0.0)
+        floor = min(0.0, _floor_beside_food(local_support, local_foods))
+        return SupportSurface(np.r_[floor, np.zeros(5)], floor, floor)
 
     design = _quadratic_terms(x, y)
     keep = np.ones(len(z), dtype=bool)
@@ -90,13 +103,7 @@ def fit_support_surface(local_support: np.ndarray) -> SupportSurface:
         residuals = z - design @ coefficients
         spread = np.median(np.abs(residuals[keep])) * 1.4826
         keep = np.abs(residuals) <= TRIM_DEVIATIONS * max(spread, 1e-4)
-
-    lowest, highest = z[keep].min(), z[keep].max()
-    return SupportSurface(
-        coefficients=coefficients,
-        lowest=float(lowest - BELOW_SUPPORT_MARGIN * (highest - lowest)),
-        highest=float(highest),
-    )
+    return SupportSurface(coefficients, float(z[keep].min()), float(z[keep].max()))
 
 
 def settle_under_food(surface: SupportSurface, local_foods: Iterable[np.ndarray]) -> SupportSurface:
@@ -113,6 +120,23 @@ def settle_under_food(surface: SupportSurface, local_foods: Iterable[np.ndarray]
     return SupportSurface(
         coefficients, float(surface.lowest + offset), float(surface.highest + offset)
     )
+
+
+def _floor_beside_food(local_support: np.ndarray, local_foods: Iterable[np.ndarray]) -> float:
+    """Height of the lowest Vessel points within a few centimeters of the food, or 0 if unseen.
+
+    Staying near the food leaves out a Vessel's outer side, which side Views can see.
+    """
+    parts = [points[:, :2] for points in local_foods if len(points)]
+    if not parts:
+        return 0.0
+    food = np.concatenate(parts)
+    tree = cKDTree(food[:: max(1, len(food) // MAX_TREE_POINTS)])
+    distance, _ = tree.query(local_support[:, :2], distance_upper_bound=FLOOR_RADIUS_M)
+    beside = local_support[np.isfinite(distance), 2]
+    if len(beside) < MIN_FLOOR_POINTS:
+        return 0.0
+    return float(np.percentile(beside, FLOOR_PERCENTILE))
 
 
 def _quadratic_terms(x: np.ndarray, y: np.ndarray) -> np.ndarray:

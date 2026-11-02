@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
+from scipy import ndimage
 
 from weighealthy.domain import View, ViewMasks
 
@@ -28,6 +29,48 @@ def merge_instances(masks: np.ndarray, scores: np.ndarray) -> ScoredMask | None:
     if len(masks) == 0:
         return None
     return ScoredMask(masks.any(axis=0), float(scores.max()))
+
+
+def food_masks_in_region(
+    detections: Mapping[str, tuple[np.ndarray, np.ndarray]],
+    food_region: np.ndarray | None,
+    confident_score: float,
+) -> dict[str, np.ndarray]:
+    """Turn each food name's instances, as (masks, scores), into Food Masks covering food_region.
+
+    A model's score for a specific name varies far more than its score for "food", so the food
+    region decides where food is and the names only divide it. Weak instances count only inside the
+    region, and any region pixel no name claims joins the nearest Food Mask, or the first name if
+    there is none. Otherwise a poorly matched name would lose that food's whole volume.
+    """
+    candidates = {}
+    for name, (masks, scores) in detections.items():
+        kept = masks
+        if food_region is not None:
+            kept = np.where((scores >= confident_score)[:, None, None], masks, masks & food_region)
+        merged = merge_instances(kept, scores)
+        if merged is not None:
+            candidates[name] = merged
+
+    foods = exclusive_food_masks(candidates)
+    if food_region is None or not detections:
+        return foods
+
+    claimed = np.zeros(food_region.shape, dtype=int)
+    names = list(foods)
+    for index, name in enumerate(names, start=1):
+        claimed[foods[name]] = index
+    unclaimed = food_region & (claimed == 0)
+    if not claimed.any():
+        return {next(iter(detections)): unclaimed} if unclaimed.any() else {}
+
+    nearest = ndimage.distance_transform_edt(
+        claimed == 0, return_distances=False, return_indices=True
+    )
+    owner = claimed[tuple(nearest)]
+    for index, name in enumerate(names, start=1):
+        foods[name] = foods[name] | (unclaimed & (owner == index))
+    return foods
 
 
 def exclusive_food_masks(candidates: Mapping[str, ScoredMask]) -> dict[str, np.ndarray]:

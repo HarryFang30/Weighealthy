@@ -14,10 +14,12 @@ from PIL import Image
 from transformers import Sam3Model, Sam3Processor
 
 from weighealthy.domain import View, ViewMasks
-from weighealthy.segmentation.base import ScoredMask, exclusive_food_masks, merge_instances
+from weighealthy.segmentation.base import food_masks_in_region, merge_instances
 
+FOOD_PROMPT = "food"
 VESSEL_PROMPTS = ("plate", "bowl")
 CARD_PROMPT = "card"
+WEAK_NAME_SCORE = 0.25
 
 
 class Sam3Segmenter:
@@ -34,24 +36,30 @@ class Sam3Segmenter:
         vision_embeds = self._model.get_vision_features(pixel_values=inputs.pixel_values)
         original_sizes = inputs.get("original_sizes").tolist()
 
-        def detect(prompt: str) -> ScoredMask | None:
+        def detect(prompt: str, threshold: float) -> tuple[np.ndarray, np.ndarray]:
             text_inputs = self._processor(text=prompt, return_tensors="pt").to(self._device)
             outputs = self._model(vision_embeds=vision_embeds, **text_inputs)
             result = self._processor.post_process_instance_segmentation(
                 outputs,
-                threshold=self._threshold,
+                threshold=threshold,
                 mask_threshold=0.5,
                 target_sizes=original_sizes,
             )[0]
-            return merge_instances(
-                result["masks"].bool().cpu().numpy(), result["scores"].float().cpu().numpy()
-            )
+            return result["masks"].bool().cpu().numpy(), result["scores"].float().cpu().numpy()
 
-        foods = {name: found for name in food_names if (found := detect(name)) is not None}
-        vessels = [found.mask for p in VESSEL_PROMPTS if (found := detect(p)) is not None]
-        card = detect(CARD_PROMPT) if find_card else None
+        def merged(prompt: str):
+            return merge_instances(*detect(prompt, self._threshold))
+
+        food_region = merged(FOOD_PROMPT)
+        foods = food_masks_in_region(
+            {name: detect(name, WEAK_NAME_SCORE) for name in food_names},
+            food_region.mask if food_region else None,
+            self._threshold,
+        )
+        vessels = [found.mask for p in VESSEL_PROMPTS if (found := merged(p)) is not None]
+        card = merged(CARD_PROMPT) if find_card else None
         return ViewMasks(
-            foods=exclusive_food_masks(foods),
+            foods=foods,
             vessel=np.logical_or.reduce(vessels) if vessels else None,
             card=card.mask if card else None,
         )

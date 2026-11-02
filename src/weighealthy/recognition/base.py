@@ -41,11 +41,16 @@ def parse_food_list(answer: str) -> list[str]:
     """Extract unique, lowercase food names from a model answer.
 
     Reads the list itself, because answers sometimes lose the closing brace or run out of tokens.
+    Some answers ignore the requested form and use a Markdown list instead.
     """
     match = re.search(r'"foods"\s*:\s*\[(.*?)(\]|$)', answer, flags=re.DOTALL)
     if match is None:
-        raise RecognitionError(f"No food list in answer: {answer!r}")
-    names = [name.strip().lower() for name in re.findall(r'"([^"]*)"', match.group(1))]
-    if not match.group(2) and not names:
-        raise RecognitionError(f"Malformed food list: {answer!r}")
-    return list(dict.fromkeys(name for name in names if name))
+        names = re.findall(r"^\s*[-*]\s+\**(.+?)\**\s*$", answer, flags=re.MULTILINE)
+        if not names:
+            raise RecognitionError(f"No food list in answer: {answer!r}")
+    else:
+        names = re.findall(r'"([^"]*)"', match.group(1))
+        if not match.group(2) and not names:
+            raise RecognitionError(f"Malformed food list: {answer!r}")
+    cleaned = (name.strip().lower() for name in names)
+    return list(dict.fromkeys(name for name in cleaned if name))

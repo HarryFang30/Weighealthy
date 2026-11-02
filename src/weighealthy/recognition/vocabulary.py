@@ -13,6 +13,7 @@ WORD_OVERLAP_ENOUGH = 90
 
 ALIASES = {
     "bean": "white beans",
+    "beetroot": "beets",
     "dressing": "salad dressing",
     "green": "mixed greens",
     "salad green": "mixed greens",

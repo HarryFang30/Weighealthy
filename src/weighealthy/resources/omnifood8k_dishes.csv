@@ -1,0 +1,167 @@
+name_id,name_en,vocabulary_entry
+0,Cooked rice,rice
+1,Mapo tofu,tofu
+2,Green pepper with tofu,tofu
+3,Stir-fried green pepper with potato slices,potatoes
+4,Tofu with scallion,tofu
+5,Scrambled eggs with tomato,scrambled eggs
+6,Stir-fried green pepper with sausage,sausage
+7,Stir-fried green pepper with shredded potato,potatoes
+8,Cucumber with egg,cucumbers
+9,Cucumber with sausage,cucumbers
+10,Hot and sour shredded potato,potatoes
+11,Stir-fried green pepper with meat,bell peppers
+12,Minced meat with eggplant,eggplant
+13,Shredded pork with potato,potatoes
+14,Stir-fried green pepper with eggplant,eggplant
+15,Pan-fried egg with green pepper,fried eggs
+16,Stir-fried water spinach,spinach (cooked)
+17,Fried egg,fried eggs
+18,Egg fried rice,fried rice
+19,Cold cucumber salad,cucumbers
+20,Laver and egg drop soup,broth
+21,Stir-fried peas with corn,corn
+22,Stir-fried corn kernels,corn
+23,Stir-fried carrot slices,carrot
+24,Stir-fried cauliflower,cauliflower
+25,Stir-fried lotus root slices,water chestnuts
+26,Stir-fried long beans,green beans
+27,Stir-fried bean sprouts,bean sprouts
+28,Peas with sausage,peas
+29,Stir-fried lettuce,lettuce
+30,Stir-fried green pepper with egg,scrambled eggs
+31,Stir-fried shredded carrot with meat,carrot
+32,Boiled peanuts,peanuts
+33,Stir-fried garlic scapes with meat,leeks
+34,Minced meat with corn kernels,corn
+35,Stir-fried celery with meat,celery
+36,Stir-fried Chinese yam,yam
+37,Stir-fried scallion with egg,scrambled eggs
+38,Stir-fried bitter melon with egg,scrambled eggs
+39,Stir-fried bok choy,bok choy
+40,Stir-fried Shanghai bok choy,bok choy
+41,Stir-fried pea pods with meat,snow peas
+42,Stir-fried shiitake mushroom with shredded pork,mushroom
+43,Chinese chives with egg,scrambled eggs
+44,Stir-fried endive,endive
+45,Stir-fried diced lotus root,water chestnuts
+46,Stir-fried garlic sprouts with meat,leeks
+47,Sponge gourd with egg,zucchini
+48,Stir-fried zucchini,zucchini
+49,Stir-fried shelled edamame,edamame
+50,Tomato and egg soup,tomato soup
+51,Stir-fried bitter melon,cucumbers
+52,Stir-fried small pumpkin slices,pumpkins
+53,Stir-fried shredded pumpkin with meat,pumpkins
+54,Stir-fried firm tofu,tofu
+55,Stir-fried bamboo shoots,asparagus
+56,Stir-fried bamboo shoots with meat,asparagus
+57,Stir-fried tofu sheets with red pepper,tofu
+58,Stir-fried tomato,tomatoes
+59,Stir-fried Chinese chives,green onions
+60,Stir-fried long beans with meat,green beans
+61,Kung Pao chicken,chicken
+62,Stir-fried cauliflower with meat,cauliflower
+63,Sponge gourd with minced meat,zucchini
+64,Stir-fried shredded carrot with tofu sheets,carrot
+65,Stir-fried red sausage,sausage
+66,Stir-fried water bamboo,asparagus
+67,Stir-fried water bamboo with meat,asparagus
+68,Stir-fried king oyster mushroom,mushroom
+69,Stir-fried king oyster mushroom with meat,mushroom
+70,Stir-fried squash,squash
+71,Stir-fried squash with meat,squash
+72,Stir-fried okra,okra
+73,Green pepper with red sausage,sausage
+74,Stir-fried green pepper with egg,scrambled eggs
+75,Stir-fried onion with egg,onions
+76,Fennel with egg,scrambled eggs
+77,Stir-fried purple cabbage,cabbage
+78,Stir-fried cabbage,cabbage
+79,Stir-fried celtuce,celery
+80,Stir-fried celtuce with meat,celery
+81,Minced meat with wax gourd,squash
+82,Stir-fried broccoli,broccoli
+83,Stir-fried daylily,mixed vegetables
+84,Stir-fried old pumpkin slices,pumpkins
+85,Stir-fried clams,clams
+86,Steamed prawns,shrimp
+87,Stir-fried spinach,spinach (cooked)
+88,Stir-fried fish mint with meat,mixed vegetables
+89,Stir-fried red pepper with chicken breast,chicken breast
+90,Century egg,hard boiled eggs
+91,Stir-fried oyster mushroom,mushroom
+92,Stir-fried white radish,radishes
+93,Stir-fried broccoli with sausage,broccoli
+94,Stir-fried enoki mushroom,mushroom
+95,Stir-fried lily bulb with meat,onions
+96,Stir-fried shepherd's purse,spinach (cooked)
+97,Stir-fried pea shoots,spinach (cooked)
+98,Stir-fried quail eggs,hard boiled eggs
+99,Dry-fried green beans,green beans
+100,Stir-fried pumpkin shoots,spinach (cooked)
+101,Stir-fried taro,potatoes
+102,Vermicelli with minced meat,rice noodles
+103,Pan-fried chicken wings,chicken wings
+104,Cold kelp knot salad,seaweed
+105,Stir-fried seafood mushroom,mushroom
+106,Dried bean curd sticks with red chili pepper,tofu
+107,Stir-fried dried bean curd sticks with meat,tofu
+108,Celery with beef,celery
+109,Pan-fried pork ribs,ribs
+110,Red pepper with tofu skin,tofu
+111,Deep-fried peanuts,peanuts
+112,Boiled corn,corn on the cob
+113,Stir-fried yellow chives with egg,scrambled eggs
+114,Pan-fried chicken feet,chicken
+115,Pan-fried chicken leg,chicken drumsticks
+116,Pan-fried white fish,fish
+117,Stir-fried white beans,green beans
+118,Stir-fried pumpkin flower,mixed vegetables
+119,Stir-fried fried tofu puff,tofu
+120,Stir-fried tofu in fermented sauce,tofu
+121,Stir-fried rapeseed sprouts,bok choy
+122,Stir-fried bracken with meat,asparagus
+123,Noodles,noodles
+124,Stir-fried fried pork rind,pork
+125,Steamed egg,eggs
+126,Stir-fried mushroom,mushroom
+127,Stir-fried green pepper with vegetarian chicken,tofu
+128,Stir-fried pig blood curd,tofu
+129,Celery with shrimp,celery
+130,Stir-fried baby napa cabbage,cabbage
+131,Cold shredded kelp salad,seaweed
+132,Stir-fried kale,kale
+133,Green pepper with dried tofu,tofu
+134,Stir-fried black fungus,mushroom
+135,Cold sea lettuce salad,seaweed
+136,Konjac with green pepper,mixed vegetables
+137,Pan-fried thousand-layer tofu,tofu
+138,Shrimp with egg,scrambled eggs
+139,Stir-fried crispy pork,pork
+140,Pan-fried chicken wing tips,chicken wings
+141,Braised fish,fish
+f1,Plum,plums
+f2,Peach,peach
+f3,Red plum,plums
+f4,Apple,apple
+f5,Pear,pears
+f6,Banana,banana
+f7,Dragon fruit,kiwi
+f8,Mango,mangos
+f9,Fig,figs
+f10,Watermelon,watermelon
+f11,Kiwifruit,kiwi
+f12,Passion fruit,kiwi
+f13,Jujube,dates
+f14,Small mango,mangos
+f15,Nectarine,nectarines
+f16,Grape,grapes
+f17,Mandarin,mandarin oranges
+f18,Orange,orange
+f19,Blueberry,blueberries
+f20,Cherry tomato,cherry tomatoes
+f21,Mangosteen,mandarin oranges
+f22,Longan,grapes
+f23,Purple grape,grapes
+f24,Lychee,grapes

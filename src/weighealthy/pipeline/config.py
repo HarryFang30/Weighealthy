@@ -41,6 +41,7 @@ class ScaleConfig(_Section):
     anchor: Literal["rig", "card", "metric"]
     meters_per_unit: float | None = None
     metric_correction: float = 1.0
+    fallback_metric: bool = False
 
 
 class EstimationConfig(_Section):

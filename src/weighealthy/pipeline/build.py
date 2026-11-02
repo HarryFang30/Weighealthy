@@ -8,11 +8,13 @@ from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline.cache import NoCache, StageCache
 from weighealthy.pipeline.config import PipelineConfig, ScaleConfig
 from weighealthy.pipeline.pipeline import Pipeline
-from weighealthy.scale import CardAnchor, ModelMetricAnchor, RigAnchor, ScaleAnchor
+from weighealthy.scale import CardAnchor, FallbackAnchor, ModelMetricAnchor, RigAnchor, ScaleAnchor
 
 
 def build_anchor(config: ScaleConfig) -> ScaleAnchor:
     if config.anchor == "card":
+        if config.fallback_metric:
+            return FallbackAnchor(CardAnchor(), ModelMetricAnchor(config.metric_correction))
         return CardAnchor()
     if config.anchor == "metric":
         return ModelMetricAnchor(config.metric_correction)

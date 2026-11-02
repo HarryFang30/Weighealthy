@@ -4,7 +4,13 @@ import pytest
 from synthetic import top_down_scene
 from weighealthy.domain import ReconstructedView, Reconstruction, View, ViewKind, ViewMasks
 from weighealthy.reconstruction.geometry import from_depth_maps
-from weighealthy.scale import CardAnchor, ModelMetricAnchor, RigAnchor, ScaleError
+from weighealthy.scale import (
+    CardAnchor,
+    FallbackAnchor,
+    ModelMetricAnchor,
+    RigAnchor,
+    ScaleError,
+)
 from weighealthy.scale.card import CARD_LENGTH_M, CARD_WIDTH_M, rectangle_extent
 
 
@@ -88,3 +94,19 @@ def test_model_metric_anchor_needs_a_metric_model():
     with pytest.raises(ScaleError):
         ModelMetricAnchor().meters_per_unit(relative, {})
     assert ModelMetricAnchor(correction=1.1).meters_per_unit(metric, {}) == pytest.approx(1.1)
+
+
+def test_fallback_anchor_prefers_the_card_and_uses_metric_scale_without_one():
+    anchor = FallbackAnchor(CardAnchor(), ModelMetricAnchor())
+    with_card, masks = _card_scene(units_per_meter=2.5)
+    assert anchor.meters_per_unit(with_card, masks) == pytest.approx(0.4, rel=0.02)
+
+    metric = Reconstruction((_view("top", np.zeros(3)),), is_metric=True)
+    assert anchor.meters_per_unit(metric, {"top": ViewMasks(foods={})}) == 1.0
+
+
+def test_fallback_anchor_reports_both_failures():
+    anchor = FallbackAnchor(CardAnchor(), ModelMetricAnchor())
+    relative = Reconstruction((_view("top", np.zeros(3)),), is_metric=False)
+    with pytest.raises(ScaleError, match="card.*metric"):
+        anchor.meters_per_unit(relative, {"top": ViewMasks(foods={})})

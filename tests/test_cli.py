@@ -1,11 +1,16 @@
 import json
+from pathlib import Path
 
 import pandas as pd
+import typer
 from typer.testing import CliRunner
 
 from weighealthy.cli import app
+from weighealthy.pipeline.build import build_anchor
+from weighealthy.scale import CardAnchor, FallbackAnchor
 
 runner = CliRunner()
+CONFIGS = Path(__file__).parents[1] / "configs"
 
 
 def _write_labels(root) -> None:
@@ -39,6 +44,59 @@ def _write_run(run_dir, offset: float) -> None:
 def test_every_command_group_shows_help():
     for args in (["--help"], ["data", "--help"], ["benchmark", "--help"], ["baseline", "--help"]):
         assert runner.invoke(app, args).exit_code == 0
+
+
+def test_benchmark_uses_a_fixed_dish_list(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_run(dataset, dish_ids, candidates, side_counts, views_root, device):
+        seen["dish_ids"] = list(dish_ids)
+        return pd.DataFrame({"model": ["vggt"], "side_views": [0]})
+
+    monkeypatch.setattr("weighealthy.experiments.reconstruction_benchmark.run_benchmark", fake_run)
+    monkeypatch.setattr(
+        "weighealthy.experiments.reconstruction_benchmark.summarize", lambda results: results
+    )
+    dish_list = tmp_path / "dishes.txt"
+    dish_list.write_text("dish_2\ndish_1\n")
+
+    result = runner.invoke(
+        app,
+        [
+            "benchmark",
+            "reconstruction",
+            "--root",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "out"),
+            "--model",
+            "vggt=facebook/VGGT-1B",
+            "--side-views",
+            "0",
+            "--dish-list",
+            str(dish_list),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert seen["dish_ids"] == ["dish_2", "dish_1"]
+
+
+def test_fallback_metric_option_reaches_the_scale_anchor(tmp_path, monkeypatch):
+    seen = {}
+
+    def stop(config, device, cache_dir=None):
+        seen["anchor"] = build_anchor(config.scale)
+        raise typer.Exit()
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", stop)
+    args = ["run", "--config", str(CONFIGS / "capture_mcard.yaml"), "--output", str(tmp_path)]
+
+    assert runner.invoke(app, args).exit_code == 0
+    assert isinstance(seen["anchor"], CardAnchor)
+
+    assert runner.invoke(app, [*args, "--fallback-metric"]).exit_code == 0
+    assert isinstance(seen["anchor"], FallbackAnchor)
 
 
 def test_evaluate_writes_metrics(tmp_path):

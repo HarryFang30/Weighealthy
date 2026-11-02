@@ -20,6 +20,9 @@ app.add_typer(baseline_app, name="baseline")
 DataRoot = Annotated[Path, typer.Option(envvar="WEIGHEALTHY_DATA", help="Nutrition5k directory.")]
 ConfigPath = Annotated[Path, typer.Option(help="Pipeline configuration YAML.")]
 RunDir = Annotated[Path, typer.Option(help="Directory holding a run's predictions.")]
+FallbackMetric = Annotated[
+    bool, typer.Option(help="If no MCard can be measured, use a metric model's own scale.")
+]
 
 
 @data_app.command("download")
@@ -54,6 +57,9 @@ def benchmark_reconstruction(
     output: Annotated[Path, typer.Option(help="Directory for results.csv and summary.csv.")],
     model: Annotated[list[str], typer.Option(help="Candidate as name=model; repeatable.")],
     side_views: Annotated[list[int], typer.Option(help="Side View counts; 0 is Top-down only.")],
+    dish_list: Annotated[
+        Path | None, typer.Option(help="File of Dish IDs to use instead of a random sample.")
+    ] = None,
     dishes: int = 50,
     seed: int = 20261101,
     device: str = "cuda",
@@ -63,7 +69,11 @@ def benchmark_reconstruction(
     from weighealthy.experiments import reconstruction_benchmark as benchmark
 
     dataset = Nutrition5k(root)
-    dish_ids = benchmark.benchmark_dishes(dataset, OfficialSplit.DEPTH_TRAIN, dishes, seed)
+    dish_ids = (
+        dish_list.read_text().split()
+        if dish_list
+        else benchmark.benchmark_dishes(dataset, OfficialSplit.DEPTH_TRAIN, dishes, seed)
+    )
     results = benchmark.run_benchmark(
         dataset,
         dish_ids,
@@ -84,6 +94,7 @@ def estimate(
     config: ConfigPath,
     capture: Annotated[Path, typer.Option(help="One Dish's capture directory.")],
     output: Annotated[Path, typer.Option(help="Directory for the overlay and JSON.")],
+    fallback_metric: FallbackMetric = False,
     device: str = "cuda",
 ) -> None:
     """Estimate one self-captured Dish and render its breakdown."""
@@ -96,6 +107,7 @@ def estimate(
     from weighealthy.viz.overlay import render_breakdown
 
     pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config.scale.fallback_metric |= fallback_metric
     dish = load_capture(
         capture,
         include_top_down=pipeline_config.views.top_down,
@@ -133,6 +145,7 @@ def run(
     limit: int | None = None,
     views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,
     cache: Annotated[Path | None, typer.Option(help="Stage cache directory.")] = None,
+    fallback_metric: FallbackMetric = False,
     device: str = "cuda",
 ) -> None:
     """Run the pipeline over a dataset split or a captures directory."""
@@ -140,6 +153,7 @@ def run(
     from weighealthy.pipeline.build import build_pipeline
 
     pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config.scale.fallback_metric |= fallback_metric
     estimator = build_pipeline(pipeline_config, device, cache)
     _run_estimator(
         estimator,

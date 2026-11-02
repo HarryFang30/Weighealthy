@@ -227,16 +227,23 @@ def evaluate(
     captures: Annotated[Path | None, typer.Option(help="Score against labels.csv here.")] = None,
     omnifood8k: OmniFood8KRoot = None,
     calibration: Annotated[Path | None, typer.Option(help="Apply this calibration.")] = None,
+    dish_list: Annotated[
+        Path | None, typer.Option(help="Score only the Dishes listed in this file.")
+    ] = None,
 ) -> None:
     """Score one run and write metrics.json next to its predictions.
 
-    With a calibration the file is named after it, so one run can be scored with several.
-    Nutrition5k and OmniFood8K runs are also scored per food, against each Dish's labeled parts.
+    With a calibration or a Dish list the file is named after them, so one run can be scored in
+    several ways. Nutrition5k and OmniFood8K runs are also scored per food, against each Dish's
+    labeled parts.
     """
     from weighealthy.evaluation.metrics import error_metrics, food_metrics, metrics_table
     from weighealthy.experiments.runner import totals_frame
 
     records = _load_run(run_dir, calibration)
+    if dish_list is not None:
+        listed = set(dish_list.read_text().split())
+        records = [record for record in records if record["dish_id"] in listed]
     predicted = totals_frame(records)
     metrics = error_metrics(predicted, _truth(root, captures, predicted.index, omnifood8k))
     if captures is None:
@@ -245,9 +252,42 @@ def evaluate(
         table = FoodTable.load()
         groups = {name: table.record(name).group for name in table.names}
         metrics |= food_metrics(records, _dataset_labels(root, omnifood8k), groups)
-    name = f"metrics_{calibration.stem}.json" if calibration else "metrics.json"
-    (run_dir / name).write_text(json.dumps(metrics, indent=2))
+    parts = ["metrics", *(path.stem for path in (calibration, dish_list) if path is not None)]
+    (run_dir / f"{'_'.join(parts)}.json").write_text(json.dumps(metrics, indent=2))
     typer.echo(metrics_table({run_dir.name: metrics}))
+
+
+@app.command("fit-factor")
+def fit_factor(
+    run_dir: RunDir,
+    calibration: Annotated[Path, typer.Option(help="Calibration whose densities to keep.")],
+    dish_list: Annotated[Path, typer.Option(help="File of the Dish IDs to fit on.")],
+    output: Annotated[Path, typer.Option(help="Where to write the rescaled calibration.")],
+    root: DataRoot = None,
+    omnifood8k: OmniFood8KRoot = None,
+) -> None:
+    """Fit one factor each for mass and energy on a few Dishes from another capture setup."""
+    from weighealthy.estimation.food_table import FoodTable
+    from weighealthy.experiments.calibration import Calibration, fit_scale_factor
+    from weighealthy.experiments.runner import load_records
+
+    listed = set(dish_list.read_text().split())
+    records = [record for record in load_records(run_dir) if record["dish_id"] in listed]
+    try:
+        rescaled = fit_scale_factor(
+            records,
+            _dataset_labels(root, omnifood8k),
+            Calibration.load(calibration),
+            FoodTable.load(),
+        )
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    rescaled.save(output)
+    typer.echo(
+        f"Factors on {len(records)} Dishes: mass {rescaled.mass_slope:.3f}, "
+        f"energy {rescaled.energy_slope:.3f}."
+    )
 
 
 @app.command("compare")

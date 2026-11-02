@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+import numpy as np
+from PIL import Image
+
 from weighealthy.data.side_views import extract_side_views
 from weighealthy.domain import Dish, View, ViewKind
 
@@ -17,6 +20,12 @@ METADATA_FILES = ("dish_metadata_cafe1.csv", "dish_metadata_cafe2.csv")
 # Measured by scripts/audit_side_orientation.py: all four cameras flip between
 # 2019-07-03 and 2019-07-08.
 SIDE_CAMERAS_UPRIGHT_SINCE = 1562400000
+# The overhead RealSense D435 stores depth in tenths of a millimeter, aligned to its color image.
+SENSOR_UNITS_PER_METER = 10_000
+MAX_SENSOR_DEPTH_M = 0.6
+# Color stream at 640 by 480. The Nutrition5k paper's per-pixel area instead implies 465 px,
+# which spreads the sensor's 69 degree 16:9 field of view across the 4:3 image's 640 pixels.
+SENSOR_FOCAL_PX = 615.0
 
 
 class OfficialSplit(StrEnum):
@@ -121,6 +130,13 @@ class Nutrition5k:
 def side_views_upside_down(dish_id: str) -> bool:
     """Side cameras were mounted upside down early in the collection."""
     return int(dish_id.removeprefix("dish_")) < SIDE_CAMERAS_UPRIGHT_SINCE
+
+
+def load_sensor_depth(path: Path) -> np.ndarray:
+    """Read overhead depth in meters, with 0 where the sensor has no reading."""
+    depth = np.asarray(Image.open(path), dtype=np.float32) / SENSOR_UNITS_PER_METER
+    depth[depth > MAX_SENSOR_DEPTH_M] = 0
+    return depth
 
 
 def _parse_dish_row(row: list[str]) -> DishLabel:

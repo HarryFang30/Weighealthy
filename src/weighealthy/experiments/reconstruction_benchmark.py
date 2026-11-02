@@ -16,35 +16,28 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from PIL import Image
 
-from weighealthy.data.nutrition5k import Nutrition5k, OfficialSplit, ViewSetSpec
+from weighealthy.data.nutrition5k import (
+    SENSOR_FOCAL_PX,
+    Nutrition5k,
+    OfficialSplit,
+    ViewSetSpec,
+    load_sensor_depth,
+)
 from weighealthy.domain import ReconstructedView
 from weighealthy.reconstruction import build_reconstructor
 from weighealthy.reconstruction.geometry import resample_to_view
 
-SENSOR_UNITS_PER_METER = 10_000
-MAX_SENSOR_DEPTH_M = 0.6
 BACKGROUND_MARGIN_M = 0.02
 FOOD_MIN_HEIGHT_M = 0.005
 PLANE_TOLERANCE_M = 0.003
 PLANE_ITERATIONS = 300
-# RealSense D435 color stream at 640 by 480. The Nutrition5k paper's per-pixel area instead implies
-# 465 px, which spreads the sensor's 69 degree 16:9 field of view across the 4:3 image's 640 pixels.
-SENSOR_FOCAL_PX = 615.0
 
 
 @dataclass(frozen=True)
 class Candidate:
     name: str
     model: str
-
-
-def load_sensor_depth(path: Path) -> np.ndarray:
-    """Read overhead depth in meters, with 0 where the sensor has no reading."""
-    depth = np.asarray(Image.open(path), dtype=np.float32) / SENSOR_UNITS_PER_METER
-    depth[depth > MAX_SENSOR_DEPTH_M] = 0
-    return depth
 
 
 def dish_region(sensor: np.ndarray) -> np.ndarray:

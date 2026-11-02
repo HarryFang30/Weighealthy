@@ -36,7 +36,10 @@ def collect_points(
 
     for view in reconstruction.views:
         view_masks = masks[view.view_id]
-        reliable = view.confidence >= np.quantile(view.confidence, confidence_quantile)
+        # Zero confidence marks a pixel with no reading, as from a depth sensor.
+        reliable = (view.confidence >= np.quantile(view.confidence, confidence_quantile)) & (
+            view.confidence > 0
+        )
         any_food = np.zeros(view.depth.shape, dtype=bool)
         for name, mask in view_masks.foods.items():
             food = resample_to_view(mask, view)

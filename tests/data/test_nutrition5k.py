@@ -1,14 +1,26 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from weighealthy.data import nutrition5k
 from weighealthy.data.nutrition5k import (
     Nutrition5k,
     OfficialSplit,
     ViewSetSpec,
+    load_sensor_depth,
     side_views_upside_down,
 )
+
+
+def test_load_sensor_depth_converts_units_and_drops_outliers(tmp_path):
+    raw = np.array([[3500, 0], [65535, 4100]], dtype=np.uint16)
+    Image.fromarray(raw).save(tmp_path / "depth.png")
+    depth = load_sensor_depth(tmp_path / "depth.png")
+    assert np.isclose(depth[0, 0], 0.35)
+    assert depth[1, 0] == 0
+    assert np.isclose(depth[1, 1], 0.41)
 
 
 def _write_dataset(root: Path) -> None:

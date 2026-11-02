@@ -63,6 +63,9 @@ def test_apply_uses_stored_volumes_and_the_linear_correction():
     [result] = apply_calibration([_record("d0", "rice", 100.0)], calibration, table)
     assert result["mass_g"] == pytest.approx(2.0 * 50.0 + 10.0)
     assert result["energy_kcal"] == pytest.approx(65.0)
+    # Food Items take the Effective Density but not the Dish-level correction.
+    assert result["foods"][0]["mass_g"] == pytest.approx(50.0)
+    assert result["foods"][0]["energy_kcal"] == pytest.approx(65.0)
 
 
 def test_fit_calibration_learns_hidden_calories():

@@ -3,8 +3,12 @@ name: capture_mcard_single
 views:
   top_down: true
   side_count: 0
+recognizer:
+  model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
+segmenter:
+  model: ${WEIGHEALTHY_MODELS}/sam3
 reconstructor:
   name: vggt
-  model: facebook/VGGT-1B
+  model: ${WEIGHEALTHY_MODELS}/VGGT-1B
 scale:
   anchor: card

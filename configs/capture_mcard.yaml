@@ -3,8 +3,12 @@ name: capture_mcard
 views:
   top_down: true
   side_count: 8
+recognizer:
+  model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
+segmenter:
+  model: ${WEIGHEALTHY_MODELS}/sam3
 reconstructor:
   name: vggt_omega
-  model: ${WEIGHEALTHY_MODELS}/vggt_omega/vggt_omega_1b_512.pt
+  model: ${WEIGHEALTHY_MODELS}/VGGT-Omega/vggt_omega_1b_512.pt
 scale:
   anchor: card

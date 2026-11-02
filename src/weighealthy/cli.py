@@ -211,13 +211,16 @@ def evaluate(
     captures: Annotated[Path | None, typer.Option(help="Score against labels.csv here.")] = None,
     calibration: Annotated[Path | None, typer.Option(help="Apply this calibration.")] = None,
 ) -> None:
-    """Score one run and write metrics.json next to its predictions."""
+    """Score one run and write metrics.json next to its predictions.
+
+    With a calibration the file is named after it, so one run can be scored with several.
+    """
     from weighealthy.evaluation.metrics import error_metrics, metrics_table
     from weighealthy.experiments.runner import totals_frame
 
     predicted = totals_frame(_load_run(run_dir, calibration))
     metrics = error_metrics(predicted, _truth(root, captures, predicted.index))
-    name = "metrics_calibrated.json" if calibration else "metrics.json"
+    name = f"metrics_{calibration.stem}.json" if calibration else "metrics.json"
     (run_dir / name).write_text(json.dumps(metrics, indent=2))
     typer.echo(metrics_table({run_dir.name: metrics}))
 

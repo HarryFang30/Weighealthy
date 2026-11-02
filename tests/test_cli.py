@@ -182,6 +182,20 @@ def test_evaluate_writes_metrics(tmp_path):
     assert "run" in result.output
 
 
+def test_evaluate_names_the_metrics_after_the_calibration(tmp_path):
+    _write_labels(tmp_path)
+    run_dir = tmp_path / "run"
+    _write_run(run_dir, offset=30.0)
+    for name in ("calibration", "calibration_measured"):
+        Calibration({}, mass_intercept=200.0).save(tmp_path / f"{name}.json")
+        args = ["evaluate", "--run-dir", str(run_dir), "--root", str(tmp_path)]
+        result = runner.invoke(app, [*args, "--calibration", str(tmp_path / f"{name}.json")])
+        assert result.exit_code == 0, result.output
+
+    assert (run_dir / "metrics_calibration.json").exists()
+    assert (run_dir / "metrics_calibration_measured.json").exists()
+
+
 def test_compare_prefers_the_better_run(tmp_path):
     _write_labels(tmp_path)
     _write_run(tmp_path / "good", offset=1.0)

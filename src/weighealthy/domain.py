@@ -83,6 +83,9 @@ class FoodEstimate:
     volume_ml: float
     mass_g: float
     energy_kcal: float
+    fat_g: float
+    carb_g: float
+    protein_g: float
 
 
 @dataclass(frozen=True)
@@ -99,3 +102,15 @@ class DishEstimate:
     @property
     def energy_kcal(self) -> float:
         return sum(food.energy_kcal for food in self.foods)
+
+    @property
+    def fat_g(self) -> float:
+        return sum(food.fat_g for food in self.foods)
+
+    @property
+    def carb_g(self) -> float:
+        return sum(food.carb_g for food in self.foods)
+
+    @property
+    def protein_g(self) -> float:
+        return sum(food.protein_g for food in self.foods)

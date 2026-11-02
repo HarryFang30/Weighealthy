@@ -1,0 +1,98 @@
+# Literature Density by food group, in g/ml, for every Vocabulary entry.
+# Values come from the FAO/INFOODS Density Database v2.0 unless the source says otherwise.
+leafy_greens:
+  density: 0.08
+  source: "FAO: Spinach, leaves, raw (0.08); Salad, green, leaves, raw (0.06)"
+  foods: [alfalfa, arugula, basil, chard, collards, endive, kale, lettuce, mixed greens, mustard greens, spinach (raw), tatsoi]
+vegetables:
+  density: 0.45
+  source: "FAO: Vegetables group median"
+  foods: [artichokes, asparagus, baby carrots, bean sprouts, bell peppers, bok choy, broccoli, brussels sprouts, cabbage, capers, carrot, cauliflower, celery, chayote squash, cherry tomatoes, corn, corn on the cob, cucumbers, eggplant, fennel, green beans, green onions, green peas, hominy, jalapenos, kimchi, leeks, mixed vegetables, mushroom, nopales, okra, onions, peas, pickles, pumpkins, radishes, sauerkraut, seaweed, shallots, snow peas, spinach (cooked), squash, succotash, sun dried tomatoes, tomatillo, tomatoes, water chestnuts, zucchini]
+fruits:
+  density: 0.56
+  source: "FAO: Fruits group median"
+  foods: [apple, apricots, avocado, banana, banana with peel, berries, blackberries, blueberries, cantaloupe, cherries, coconuts, cranberries, dates, figs, fruit cocktail, fruit salad, grapefruits, grapes, honeydew melons, kiwi, lemon, lime, mandarin oranges, mangos, nectarines, olives, orange, orange with peel, papayas, peach, peaches, pears, pineapple, plums, pomegranate, prunes, raisins, raspberries, strawberries, watermelon]
+tubers:
+  density: 0.59
+  source: "FAO: Tubers and products group median"
+  foods: [baked potatoes, beets, celery root, french fries, hash browns, jicama, mashed potatoes, parsnips, potato skins, potatoes, red potatoes, roasted potatoes, sweet potato, turnips, yam]
+grains_cooked:
+  density: 0.66
+  source: "FAO: Rice, boiled (0.73); Pasta/noodles, boiled (0.59)"
+  foods: [barley, brown rice, bulgur, country rice, couscous, fried rice, gnocchi, grits, macaroni, millet, noodles, oatmeal, orzo, pasta, pilaf, polenta, quinoa, rice, rice noodles, risotto, spaghetti, wheat berry, white rice, wild rice]
+cereals:
+  density: 0.60
+  source: "FAO: Cereal and cereal products group median"
+  foods: [cereal, corn starch, cornmeal, flour, granola, muesli, oats, protein powder, raisin bran]
+breads:
+  density: 0.35
+  source: "FAO: median of bread entries"
+  foods: [bagels, biscuits, bread, bread crumbs, breadsticks, buns, challah, cornbread, crepes, croissants, croutons, english muffins, flatbread, focaccia, french toast, garlic bread, multigrain bread, naan, pancakes, pita bread, pizza dough, potato bread, raisin bread, rolls, rye bread, scones, sourdough bread, stuffing, toast, tortilla, waffles, wheat bread, white bread, whole wheat bread]
+baked_savory:
+  density: 0.60
+  source: "FAO: Cereal and cereal products group median"
+  foods: [calzones, cheese pizza, corn dogs, egg rolls, empanadas, falafel, fritters, onion rings, pepperoni pizza, pizza, samosas, spring rolls, taquitos, tempura]
+mixed_dishes:
+  density: 0.99
+  source: "FAO: Mixed dishes group median"
+  foods: [burgers, burritos, cheeseburgers, chicken salad, chilaquiles, chimichangas, chow mein, curries, dumplings, egg salad, enchiladas, fajitas, gyros, hamburgers, jambalaya, lasagna, lo mein, macaroni and cheese, nachos, paella, pasta salad, pot pies, potato salad, quesadillas, ravioli, sandwiches, sushi, tacos, tamales, tortellini, tostadas, tuna salad, veggie burgers, wraps]
+salads:
+  density: 0.25
+  source: "Estimate between FAO raw salad leaves (0.06) and chopped vegetables (0.45)"
+  foods: [caesar salad, coleslaw, garden salad, greek salad, salads, tabouli, taco salad]
+meats:
+  density: 0.72
+  source: "FAO: Meat and meat products group median"
+  foods: [bacon, beef, bison, bologna, brisket, chicken, chicken apple sausage, chicken breast, chicken drumsticks, chicken nuggets, chicken thighs, chicken wings, corned beef, duck, fried chicken, grilled chicken, ground beef, ground chicken, ground pork, ground turkey, ham, hot dogs, jerky, lamb, lamb chops, meatballs, meatloaf, pastrami, pate nutrition, pepperoni, pork, pork chops, ribs, roast beef, roast chicken, roast pork, roast turkey, salami, sausage, steak, turkey, turkey bacon, turkey breast, veal]
+fish_seafood:
+  density: 0.68
+  source: "FAO: Fish and fish products group median"
+  foods: [anchovies, artic char, calamari, carp, catfish, clams, cod, crab, crawfish, eel, fish, flounder, haddock, halibut, herring, lobster, mackerel, mahi mahi, mussels, octopus, oysters, salmon, sardines, scallops, seafood, shrimp, smoked salmon, snapper, squid, swordfish, tilapia, trout, tuna]
+eggs:
+  density: 0.60
+  source: "FAO: Egg, chicken, boiled/poached"
+  foods: [egg whites, egg yolks, eggs, fried eggs, hard boiled eggs, omelets, poached eggs, quiche, scrambled eggs, souffle]
+cheese:
+  density: 1.00
+  source: "FAO: median of cheese entries"
+  foods: [american cheese, blue cheese, brie cheese, camembert cheese, cheddar cheese, cheese, colby cheese, cream cheese, feta cheese, goat cheese, gorgonzola cheese, gouda cheese, havarti cheese, mexican cheese, mozzarella cheese, muenster cheese, nut cheese, parmesan cheese, provolone cheese, romano cheese, string cheese, swiss cheese]
+dairy_soft:
+  density: 0.96
+  source: "FAO: Dairy products group median"
+  foods: [cottage cheese, greek yogurt, soy yogurt, yogurt]
+nuts_seeds:
+  density: 0.61
+  source: "FAO: Nuts and seeds group median"
+  foods: [almonds, brazil nuts, cashews, chestnuts, chia seeds, macadamia nuts, mixed nuts, nuts, peanuts, pecans, pine nuts, pistachios, pumpkin seeds, seeds, soy nuts, sunflower seeds, trail mix, walnuts]
+legumes:
+  density: 0.75
+  source: "FAO: Legumes group median"
+  foods: ["bean(seed)", baked beans, black beans, chickpeas, edamame, kidney beans, lentils, lima beans, pinto beans, refried beans, soy sausage, tempeh, tofu, white beans]
+soups:
+  density: 1.03
+  source: "FAO: Soups group median"
+  foods: [broth, chicken soup, chili, chowders, goulash, gumbo, miso soup, stews, tomato soup]
+sauces:
+  density: 1.05
+  source: "FAO: Salad dressing (1.10); Mayonnaise (0.91-1.00); Sauce, soy (1.12)"
+  foods: [agave nectar, almond butter, applesauce, balsamic vinegar, barbecue sauce, caesar dressing, chutney, cream, french dressing, gravy, guacamole, honey, horseradish, hummus, italian dressing, jams, ketchup, maple syrup, mayonnaise, mustard, pasta sauce, peanut butter, pesto, pizza sauce, ranch dressing, relish, salad dressing, salsa, sour cream, soy sauce, spreads, syrup, tahini, teriyaki sauce, vinaigrette, vinegar]
+oils_fats:
+  density: 0.92
+  source: "FAO: Oils group median"
+  foods: [butter, fish oil, margarine, oil, olive oil, vegetable oil]
+beverages:
+  density: 1.04
+  source: "FAO: Beverages, non alcoholic group median"
+  foods: [alcohol, almond milk, apple cider, apple juice, beer, buttermilk, cappuccino, champagne, chocolate milk, coconut milk, coffee, coffee creamer, cranberry juice, eggnog, energy drinks, fruit punch, grape juice, grapefruit juice, half and half, hard cider, hot chocolate, ice cream soda, iced tea, india pale ale beer, lager, latte, lemon juice, lemonade, light beer, margarita, milk, milk shakes, nectar, orange juice, root beer, rum, skim milk, smoothies, soy milk, stout beer, tea, vegetable juice, vodka, water, wheat beer, white wine, wine]
+desserts:
+  density: 0.41
+  source: "FAO: Cake"
+  foods: [apple pie, blueberry pie, brownies, cakes, candies, carrot cake, cereal bars, cheesecake, cherry pie, chocolate, chocolate cake, chocolate chip cookies, cobbler, cookies, cupcakes, custard, dark chocolate, donuts, frostings, frozen yogurt, fudge, gelatin, granola bars, ice cream cones, ice creams, ice pop, licorice, marshmallows, mousse, muffins, nougat, nutrition bars, pastries, pecan pie, pie crust, pies, puddings, sandwich cookies, sherbet, soft serve ice creams, sorbet, strudels, sundaes, sweet rolls, turnover]
+snacks:
+  density: 0.11
+  source: "FAO: Snacks group median"
+  foods: [chips, corn chips, corn nuts, crackers, crispbread, popcorn, potato chips, pretzels, rice cakes, taco shells, tortilla chips, wafers]
+seasonings:
+  density: 0.52
+  source: "FAO: Herbes and spices group median"
+  foods: [brown sugar, chive, cilantro, cocoa, garlic, ginger, oregano, parsley, pepper, rosemary, salt, sugar, thyme]

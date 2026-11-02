@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from weighealthy.domain import Dish, DishEstimate, FoodLabel, Reconstruction, ViewMasks
+from weighealthy.domain import Dish, DishError, DishEstimate, FoodLabel, Reconstruction, ViewMasks
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.estimation.nutrition import estimate_dish
 from weighealthy.estimation.points import collect_points
@@ -47,6 +47,7 @@ class Pipeline:
         anchor: ScaleAnchor,
         table: FoodTable,
         cell_size_m: float = 0.002,
+        confidence_quantile: float = 0.25,
         find_card: bool = False,
         cache: StageCache | NoCache | None = None,
         recognizer_key: str = "",
@@ -59,6 +60,7 @@ class Pipeline:
         self._table = table
         self._vocabulary = Vocabulary(table.names)
         self._cell_size_m = cell_size_m
+        self._confidence_quantile = confidence_quantile
         self._find_card = find_card
         self._cache = cache or NoCache()
         self._recognizer_key = recognizer_key
@@ -84,9 +86,12 @@ class Pipeline:
             },
         )
 
+        if not any(view_masks.foods for view_masks in masks.values()):
+            raise DishError(f"No food found in any View. Recognized: {names}")
+
         reconstruction = self._reconstructor.reconstruct(dish.views)
         meters_per_unit = self._anchor.meters_per_unit(reconstruction, masks)
-        points = collect_points(reconstruction, masks, meters_per_unit)
+        points = collect_points(reconstruction, masks, meters_per_unit, self._confidence_quantile)
         frame = fit_dish_frame(points.support, points.camera_centers)
         local_foods = {name: frame.to_local(found) for name, found in points.foods.items()}
         surface = settle_under_food(

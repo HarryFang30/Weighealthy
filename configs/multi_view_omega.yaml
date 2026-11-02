@@ -1,0 +1,18 @@
+# Top-down View plus eight Side Views with VGGT-Omega, scaled by the Nutrition5k Rig.
+# Chosen over multi_view.yaml, which uses VGGT-1B, on the validation split; see docs/adr/0001.
+name: multi_view_omega
+views:
+  top_down: true
+  side_count: 8
+recognizer:
+  model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
+segmenter:
+  model: ${WEIGHEALTHY_MODELS}/sam3
+reconstructor:
+  name: vggt_omega
+  model: ${WEIGHEALTHY_MODELS}/VGGT-Omega/vggt_omega_1b_512.pt
+scale:
+  anchor: rig
+  meters_per_unit: 0.375
+estimation:
+  confidence_quantile: 0.5

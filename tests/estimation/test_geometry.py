@@ -1,7 +1,10 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from synthetic import PLATE_DEPTH_M, top_down_scene
+from weighealthy.domain import DishError, Reconstruction
 from weighealthy.estimation.points import collect_points
 from weighealthy.estimation.support import (
     SupportSurface,
@@ -23,6 +26,11 @@ def _estimate_volumes(reconstruction, masks, meters_per_unit: float) -> dict[str
     surface = fit_support_surface(frame.to_local(points.support))
     local = {name: frame.to_local(found) for name, found in points.foods.items()}
     return integrate_food_volumes(local, surface)
+
+
+def test_dish_frame_needs_points_around_the_food():
+    with pytest.raises(DishError):
+        fit_dish_frame(np.empty((0, 3)), np.zeros((1, 3)))
 
 
 def test_dish_frame_points_toward_the_cameras():
@@ -115,6 +123,19 @@ def test_surface_stays_when_food_rests_on_it():
 def test_food_without_points_has_no_volume():
     volumes = integrate_food_volumes({"rice": np.empty((0, 3))}, _flat_surface())
     assert volumes == {"rice": 0.0}
+
+
+def test_collect_points_keeps_only_confident_points():
+    reconstruction, masks, _ = top_down_scene()
+    view = reconstruction.views[0]
+    confidence = np.tile(np.arange(view.depth.shape[1], dtype=float), (view.depth.shape[0], 1))
+    scene = Reconstruction((replace(view, confidence=confidence),), reconstruction.is_metric)
+
+    everything = collect_points(scene, masks, 1.0, confidence_quantile=0.0)
+    confident = collect_points(scene, masks, 1.0, confidence_quantile=0.5)
+
+    name = next(iter(masks["top"].foods))
+    assert len(confident.foods[name]) == pytest.approx(len(everything.foods[name]) / 2, rel=0.05)
 
 
 def test_collect_points_applies_scale_and_excludes_food_from_support():

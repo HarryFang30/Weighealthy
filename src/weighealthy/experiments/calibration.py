@@ -24,6 +24,7 @@ DOMINANT_SHARE = 0.8
 MIN_DOMINANT_DISHES = 3
 MIN_VOLUME_ML = 1.0
 DENSITY_RANGE = (0.02, 1.6)
+MIN_CALIBRATION_DISHES = 2
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,9 @@ def fit_calibration(
     records: Iterable[dict], labels: Mapping[str, DishLabel], table: FoodTable
 ) -> Calibration:
     records = [record for record in records if not record["failed"]]
+    if len(records) < MIN_CALIBRATION_DISHES:
+        raise ValueError(f"Calibration needs successful Estimates; this run has {len(records)}.")
+
     densities = fit_effective_densities(records, labels, table)
     calibrated = apply_calibration(records, Calibration(densities), table)
 

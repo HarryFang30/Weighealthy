@@ -8,14 +8,17 @@ import re
 from weighealthy.baselines.manual_kit import DIRECT_ESTIMATE_PROMPT
 from weighealthy.domain import Dish, DishEstimate, FoodEstimate, FoodLabel
 from weighealthy.recognition.base import RecognitionError, select_views
-from weighealthy.recognition.qwen import QwenChat
 
 WHOLE_DISH = FoodLabel("whole dish", "unknown")
+# Models often reason before they answer, and a cut-off answer has no totals to read.
+MAX_ANSWER_TOKENS = 1024
 
 
 class VlmDirectEstimator:
     def __init__(self, model: str, device: str, max_views: int = 4) -> None:
-        self._chat = QwenChat(model, device)
+        from weighealthy.recognition.qwen import QwenChat
+
+        self._chat = QwenChat(model, device, MAX_ANSWER_TOKENS)
         self._max_views = max_views
 
     def estimate(self, dish: Dish) -> DishEstimate:
@@ -27,12 +30,12 @@ class VlmDirectEstimator:
 
 
 def parse_totals(answer: str) -> tuple[float, float]:
-    """Read mass and energy from a model answer."""
-    match = re.search(r"\{.*\}", answer, flags=re.DOTALL)
-    if match is None:
+    """Read mass and energy from the last JSON object in a model answer."""
+    objects = re.findall(r"\{[^{}]*\}", answer)
+    if not objects:
         raise RecognitionError(f"No JSON object in answer: {answer!r}")
     try:
-        totals = json.loads(match.group())
+        totals = json.loads(objects[-1])
         return float(totals["mass_g"]), float(totals["energy_kcal"])
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
         raise RecognitionError(f"Malformed totals: {answer!r}") from error

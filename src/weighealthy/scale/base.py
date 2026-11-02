@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol
 
-from weighealthy.domain import Reconstruction, ViewMasks
+from weighealthy.domain import DishError, Reconstruction, ViewMasks
 
 
-class ScaleError(RuntimeError):
+class ScaleError(DishError):
     """The Scale Anchor could not be measured in this Dish."""
 
 

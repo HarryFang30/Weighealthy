@@ -16,5 +16,5 @@ class ModelMetricAnchor:
         self, reconstruction: Reconstruction, masks: Mapping[str, ViewMasks]
     ) -> float:
         if not reconstruction.is_metric:
-            raise ScaleError("This reconstruction model does not output metric scale.")
+            raise ScaleError("This Reconstruction model does not output metric scale.")
         return self._correction

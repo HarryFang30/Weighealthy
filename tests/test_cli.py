@@ -1,11 +1,18 @@
 import json
+from pathlib import Path
 
 import pandas as pd
+import typer
+from PIL import Image
 from typer.testing import CliRunner
 
 from weighealthy.cli import app
+from weighealthy.experiments.calibration import Calibration
+from weighealthy.pipeline.build import build_anchor
+from weighealthy.scale import CardAnchor, FallbackAnchor, ScaleError
 
 runner = CliRunner()
+CONFIGS = Path(__file__).parents[1] / "configs"
 
 
 def _write_labels(root) -> None:
@@ -39,6 +46,110 @@ def _write_run(run_dir, offset: float) -> None:
 def test_every_command_group_shows_help():
     for args in (["--help"], ["data", "--help"], ["benchmark", "--help"], ["baseline", "--help"]):
         assert runner.invoke(app, args).exit_code == 0
+
+
+def test_benchmark_uses_a_fixed_dish_list(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_run(dataset, dish_ids, candidates, side_counts, views_root, device):
+        seen["dish_ids"] = list(dish_ids)
+        return pd.DataFrame({"model": ["vggt"], "side_views": [0]})
+
+    monkeypatch.setattr("weighealthy.experiments.reconstruction_benchmark.run_benchmark", fake_run)
+    monkeypatch.setattr(
+        "weighealthy.experiments.reconstruction_benchmark.summarize", lambda results: results
+    )
+    dish_list = tmp_path / "dishes.txt"
+    dish_list.write_text("dish_2\ndish_1\n")
+
+    result = runner.invoke(
+        app,
+        [
+            "benchmark",
+            "reconstruction",
+            "--root",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "out"),
+            "--model",
+            "vggt=facebook/VGGT-1B",
+            "--side-views",
+            "0",
+            "--dish-list",
+            str(dish_list),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert seen["dish_ids"] == ["dish_2", "dish_1"]
+
+
+def test_fallback_metric_option_reaches_the_scale_anchor(tmp_path, monkeypatch):
+    seen = {}
+
+    def stop(config, device, cache_dir=None):
+        seen["anchor"] = build_anchor(config.scale)
+        raise typer.Exit()
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", stop)
+    args = ["run", "--config", str(CONFIGS / "capture_mcard.yaml"), "--output", str(tmp_path)]
+
+    assert runner.invoke(app, args).exit_code == 0
+    assert isinstance(seen["anchor"], CardAnchor)
+
+    assert runner.invoke(app, [*args, "--fallback-metric"]).exit_code == 0
+    assert isinstance(seen["anchor"], FallbackAnchor)
+
+
+def test_estimate_reports_a_dish_it_cannot_measure(tmp_path, monkeypatch):
+    class NoCard:
+        def run(self, dish):
+            raise ScaleError("No View shows a card with the expected shape.")
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", lambda *args: NoCard())
+    capture = tmp_path / "lunch"
+    capture.mkdir()
+    Image.new("RGB", (8, 8)).save(capture / "top.jpg")
+
+    result = runner.invoke(
+        app,
+        [
+            "estimate",
+            "--config",
+            str(CONFIGS / "capture_mcard_single.yaml"),
+            "--capture",
+            str(capture),
+            "--output",
+            str(tmp_path / "out"),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "Could not estimate lunch: No View shows a card" in result.output
+
+
+def test_calibrate_reports_a_run_with_no_successes(tmp_path):
+    _write_labels(tmp_path)
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    record = {"dish_id": "dish_1", "failed": True, "foods": []}
+    (run_dir / "predictions.shard0.jsonl").write_text(json.dumps(record) + "\n")
+
+    result = runner.invoke(
+        app,
+        [
+            "calibrate",
+            "--run-dir",
+            str(run_dir),
+            "--root",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "calibration.json"),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "successful" in result.output
 
 
 def test_evaluate_writes_metrics(tmp_path):
@@ -77,16 +188,46 @@ def test_compare_prefers_the_better_run(tmp_path):
     assert "good minus bad = -29.00" in result.output
 
 
-def test_baseline_evaluate_scores_filled_rows(tmp_path):
+def test_compare_applies_a_calibration_to_one_run(tmp_path):
     _write_labels(tmp_path)
-    sheet = tmp_path / "results.csv"
+    _write_run(tmp_path / "good", offset=1.0)
+    _write_run(tmp_path / "bad", offset=30.0)
+    # With no Food Items to rescale, this calibration estimates 200 g for every Dish.
+    Calibration({}, mass_slope=1.0, mass_intercept=200.0).save(tmp_path / "calibration.json")
+
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "--run-a",
+            str(tmp_path / "good"),
+            "--run-b",
+            str(tmp_path / "bad"),
+            "--root",
+            str(tmp_path),
+            "--calibration-a",
+            str(tmp_path / "calibration.json"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "good minus bad = 70.00" in result.output
+
+
+def _write_results(path) -> None:
     pd.DataFrame(
         [
             ["dish_1", "claude", "single", 220.0, 110.0, "opus", "2026-11-02"],
             ["dish_2", "claude", "single", 380.0, 290.0, "opus", "2026-11-02"],
         ],
         columns=["dish_id", "service", "mode", "mass_g", "energy_kcal", "model", "date"],
-    ).to_csv(sheet, index=False)
+    ).to_csv(path, index=False)
+
+
+def test_baseline_evaluate_scores_filled_rows(tmp_path):
+    _write_labels(tmp_path)
+    sheet = tmp_path / "results.csv"
+    _write_results(sheet)
 
     result = runner.invoke(
         app, ["baseline", "evaluate", "--results", str(sheet), "--root", str(tmp_path)]
@@ -94,3 +235,32 @@ def test_baseline_evaluate_scores_filled_rows(tmp_path):
 
     assert result.exit_code == 0, result.output
     assert "claude_single" in result.output
+
+
+def test_baseline_evaluate_needs_one_calibration_per_run(tmp_path):
+    _write_labels(tmp_path)
+    _write_results(tmp_path / "results.csv")
+    _write_run(tmp_path / "multi", offset=1.0)
+    _write_run(tmp_path / "single", offset=1.0)
+    Calibration({}).save(tmp_path / "calibration.json")
+
+    result = runner.invoke(
+        app,
+        [
+            "baseline",
+            "evaluate",
+            "--results",
+            str(tmp_path / "results.csv"),
+            "--root",
+            str(tmp_path),
+            "--compare-run",
+            str(tmp_path / "multi"),
+            "--compare-run",
+            str(tmp_path / "single"),
+            "--calibration",
+            str(tmp_path / "calibration.json"),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert "one --calibration per --compare-run" in result.output

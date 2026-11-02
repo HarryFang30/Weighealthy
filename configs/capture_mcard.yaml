@@ -1,10 +1,17 @@
 # Self-captured photos with an MCard beside the Vessel, using every photo in views/.
+# VGGT-Omega measures the card more consistently than VGGT-1B here; see docs/adr/0001.
 name: capture_mcard
 views:
   top_down: true
   side_count: 8
+recognizer:
+  model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
+segmenter:
+  model: ${WEIGHEALTHY_MODELS}/sam3
 reconstructor:
-  name: vggt
-  model: facebook/VGGT-1B
+  name: vggt_omega
+  model: ${WEIGHEALTHY_MODELS}/VGGT-Omega/vggt_omega_1b_512.pt
 scale:
   anchor: card
+estimation:
+  confidence_quantile: 0.5

@@ -13,6 +13,30 @@ def test_parse_food_list_ignores_surrounding_text_and_duplicates():
     assert parse_food_list(answer) == ["rice", "egg"]
 
 
+def test_parse_food_list_reads_an_empty_list():
+    assert parse_food_list('{"foods": []}') == []
+
+
+def test_parse_food_list_survives_a_missing_closing_brace():
+    answer = 'Here is the list:\n```json\n{\n"foods": [\n  "arugula",\n  "tofu"\n]\n```\n'
+    assert parse_food_list(answer) == ["arugula", "tofu"]
+
+
+def test_parse_food_list_keeps_whole_names_from_a_truncated_answer():
+    assert parse_food_list('{"foods": ["rice", "egg", "chic') == ["rice", "egg"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "names"),
+    [
+        ("The foods visible are:\n\n-   Cheese\n-   Ham\n", ["cheese", "ham"]),
+        ("The distinct kind of food visible is:\n\n*   **grapes**\n", ["grapes"]),
+    ],
+)
+def test_parse_food_list_reads_a_markdown_list(answer, names):
+    assert parse_food_list(answer) == names
+
+
 @pytest.mark.parametrize("answer", ["I see rice.", '{"items": []}', '{"foods": [}'])
 def test_parse_food_list_rejects_other_answers(answer):
     with pytest.raises(RecognitionError):

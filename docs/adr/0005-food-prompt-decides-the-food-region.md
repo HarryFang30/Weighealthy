@@ -1,0 +1,3 @@
+# Let the food prompt decide where food is
+
+SAM 3 scores a specific name unreliably on real Dishes: "pork ribs" scored 0.00 and "lettuce" 0.31 on regions that the prompt "food" scored above 0.95. Thresholding each name alone lost whole Food Items and failed Dishes whose names all scored low. Instead, "food" sets the food region and the names divide it: weak named instances count only inside the region, and unclaimed food pixels join the nearest Food Mask. On 52 training Dishes this removed all failures and lowered the single-view mass MAE by 11 g (95% CI 1 to 20 g). A poorly matched name now costs that region its correct density and calories rather than its volume.

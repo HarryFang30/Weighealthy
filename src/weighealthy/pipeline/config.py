@@ -1,7 +1,11 @@
-"""Pipeline configuration, loaded from the YAML files in configs/."""
+"""Pipeline configuration, loaded from the YAML files in configs/.
+
+Environment variables such as ${WEIGHEALTHY_MODELS} expand when a file loads.
+"""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -37,10 +41,12 @@ class ScaleConfig(_Section):
     anchor: Literal["rig", "card", "metric"]
     meters_per_unit: float | None = None
     metric_correction: float = 1.0
+    fallback_metric: bool = False
 
 
 class EstimationConfig(_Section):
     cell_size_m: float = 0.002
+    confidence_quantile: float = 0.25
 
 
 class PipelineConfig(_Section):
@@ -54,4 +60,4 @@ class PipelineConfig(_Section):
 
     @classmethod
     def from_yaml(cls, path: Path) -> PipelineConfig:
-        return cls.model_validate(yaml.safe_load(Path(path).read_text()))
+        return cls.model_validate(yaml.safe_load(os.path.expandvars(Path(path).read_text())))

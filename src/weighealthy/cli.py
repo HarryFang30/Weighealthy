@@ -20,6 +20,12 @@ app.add_typer(baseline_app, name="baseline")
 DataRoot = Annotated[Path, typer.Option(envvar="WEIGHEALTHY_DATA", help="Nutrition5k directory.")]
 ConfigPath = Annotated[Path, typer.Option(help="Pipeline configuration YAML.")]
 RunDir = Annotated[Path, typer.Option(help="Directory holding a run's predictions.")]
+FallbackMetric = Annotated[
+    bool,
+    typer.Option(
+        help="If no MCard can be measured, use a metric model's scale. See docs/adr/0001."
+    ),
+]
 
 
 @data_app.command("download")
@@ -54,6 +60,9 @@ def benchmark_reconstruction(
     output: Annotated[Path, typer.Option(help="Directory for results.csv and summary.csv.")],
     model: Annotated[list[str], typer.Option(help="Candidate as name=model; repeatable.")],
     side_views: Annotated[list[int], typer.Option(help="Side View counts; 0 is Top-down only.")],
+    dish_list: Annotated[
+        Path | None, typer.Option(help="File of Dish IDs to use instead of a random sample.")
+    ] = None,
     dishes: int = 50,
     seed: int = 20261101,
     device: str = "cuda",
@@ -63,7 +72,11 @@ def benchmark_reconstruction(
     from weighealthy.experiments import reconstruction_benchmark as benchmark
 
     dataset = Nutrition5k(root)
-    dish_ids = benchmark.benchmark_dishes(dataset, OfficialSplit.DEPTH_TRAIN, dishes, seed)
+    dish_ids = (
+        dish_list.read_text().split()
+        if dish_list
+        else benchmark.benchmark_dishes(dataset, OfficialSplit.DEPTH_TRAIN, dishes, seed)
+    )
     results = benchmark.run_benchmark(
         dataset,
         dish_ids,
@@ -84,24 +97,30 @@ def estimate(
     config: ConfigPath,
     capture: Annotated[Path, typer.Option(help="One Dish's capture directory.")],
     output: Annotated[Path, typer.Option(help="Directory for the overlay and JSON.")],
+    fallback_metric: FallbackMetric = False,
     device: str = "cuda",
 ) -> None:
     """Estimate one self-captured Dish and render its breakdown."""
     from dataclasses import asdict
 
     from weighealthy.data.captures import load_capture
-    from weighealthy.domain import ViewKind
+    from weighealthy.domain import DishError, ViewKind
     from weighealthy.pipeline import PipelineConfig
     from weighealthy.pipeline.build import build_pipeline
     from weighealthy.viz.overlay import render_breakdown
 
     pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config.scale.fallback_metric |= fallback_metric
     dish = load_capture(
         capture,
         include_top_down=pipeline_config.views.top_down,
         include_side=pipeline_config.views.side_count != 0,
     )
-    result = build_pipeline(pipeline_config, device).run(dish)
+    try:
+        result = build_pipeline(pipeline_config, device).run(dish)
+    except DishError as error:
+        typer.echo(f"Could not estimate {dish.id}: {error}", err=True)
+        raise typer.Exit(1) from error
 
     view = next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
     output.mkdir(parents=True, exist_ok=True)
@@ -133,6 +152,7 @@ def run(
     limit: int | None = None,
     views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,
     cache: Annotated[Path | None, typer.Option(help="Stage cache directory.")] = None,
+    fallback_metric: FallbackMetric = False,
     device: str = "cuda",
 ) -> None:
     """Run the pipeline over a dataset split or a captures directory."""
@@ -140,6 +160,7 @@ def run(
     from weighealthy.pipeline.build import build_pipeline
 
     pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config.scale.fallback_metric |= fallback_metric
     estimator = build_pipeline(pipeline_config, device, cache)
     _run_estimator(
         estimator,
@@ -167,9 +188,13 @@ def calibrate(
     from weighealthy.experiments.calibration import fit_calibration
     from weighealthy.experiments.runner import load_records
 
-    calibration = fit_calibration(
-        load_records(run_dir), Nutrition5k(root).labels(), FoodTable.load()
-    )
+    try:
+        calibration = fit_calibration(
+            load_records(run_dir), Nutrition5k(root).labels(), FoodTable.load()
+        )
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
     calibration.save(output)
     typer.echo(f"Measured density for {len(calibration.densities)} Vocabulary entries.")
 
@@ -183,16 +208,9 @@ def evaluate(
 ) -> None:
     """Score one run and write metrics.json next to its predictions."""
     from weighealthy.evaluation.metrics import error_metrics, metrics_table
-    from weighealthy.experiments.runner import load_records, totals_frame
+    from weighealthy.experiments.runner import totals_frame
 
-    records = load_records(run_dir)
-    if calibration is not None:
-        from weighealthy.estimation.food_table import FoodTable
-        from weighealthy.experiments.calibration import Calibration, apply_calibration
-
-        records = apply_calibration(records, Calibration.load(calibration), FoodTable.load())
-
-    predicted = totals_frame(records)
+    predicted = totals_frame(_load_run(run_dir, calibration))
     metrics = error_metrics(predicted, _truth(root, captures, predicted.index))
     name = "metrics_calibrated.json" if calibration else "metrics.json"
     (run_dir / name).write_text(json.dumps(metrics, indent=2))
@@ -205,13 +223,15 @@ def compare(
     run_b: RunDir,
     root: DataRoot,
     field: str = "mass_g",
+    calibration_a: Annotated[Path | None, typer.Option(help="Apply this calibration to A.")] = None,
+    calibration_b: Annotated[Path | None, typer.Option(help="Apply this calibration to B.")] = None,
 ) -> None:
     """Compare two runs on their shared Dishes. A negative difference favors the first run."""
     from weighealthy.evaluation.metrics import paired_difference
-    from weighealthy.experiments.runner import load_records, totals_frame
+    from weighealthy.experiments.runner import totals_frame
 
-    frame_a = totals_frame(load_records(run_a))
-    frame_b = totals_frame(load_records(run_b))
+    frame_a = totals_frame(_load_run(run_a, calibration_a))
+    frame_b = totals_frame(_load_run(run_b, calibration_b))
     truth = _truth(root, None, frame_a.index.intersection(frame_b.index))
     result = paired_difference(frame_a, frame_b, truth, field)
     typer.echo(
@@ -247,18 +267,26 @@ def baseline_evaluate(
     results: Annotated[Path, typer.Option(help="The filled-in results.csv.")],
     root: DataRoot,
     compare_run: Annotated[list[Path], typer.Option(help="Pipeline runs to score too.")] = (),
+    calibration: Annotated[
+        list[Path], typer.Option(help="One calibration per --compare-run, in the same order.")
+    ] = (),
 ) -> None:
     """Score hand-run baselines, and pipeline runs on the same Dishes."""
     from weighealthy.baselines.manual_kit import load_results
     from weighealthy.evaluation.metrics import error_metrics, metrics_table
-    from weighealthy.experiments.runner import load_records, totals_frame
+    from weighealthy.experiments.runner import totals_frame
+
+    if calibration and len(calibration) != len(compare_run):
+        typer.echo("Pass one --calibration per --compare-run, or none.", err=True)
+        raise typer.Exit(1)
 
     frames = load_results(results)
     shared = sorted({dish_id for frame in frames.values() for dish_id in frame.index})
     truth = _truth(root, None, shared)
     rows = {name: error_metrics(frame, truth) for name, frame in frames.items()}
-    for run_dir in compare_run:
-        frame = totals_frame(load_records(run_dir))
+    calibrations = calibration or [None] * len(compare_run)
+    for run_dir, run_calibration in zip(compare_run, calibrations, strict=True):
+        frame = totals_frame(_load_run(run_dir, run_calibration))
         rows[run_dir.name] = error_metrics(frame.loc[frame.index.intersection(shared)], truth)
     typer.echo(metrics_table(rows))
 
@@ -270,6 +298,8 @@ def baseline_vlm(
     root: DataRoot = None,
     split: str = "test",
     captures: Annotated[Path | None, typer.Option(help="Use this captures directory.")] = None,
+    shard_index: int = 0,
+    shard_count: int = 1,
     limit: int | None = None,
     views_root: Annotated[Path | None, typer.Option(help="Where decoded views go.")] = None,
     device: str = "cuda",
@@ -283,7 +313,16 @@ def baseline_vlm(
         pipeline_config.recognizer.model, device, pipeline_config.recognizer.max_views
     )
     _run_estimator(
-        estimator, pipeline_config, output, root, split, captures, 0, 1, limit, views_root
+        estimator,
+        pipeline_config,
+        output,
+        root,
+        split,
+        captures,
+        shard_index,
+        shard_count,
+        limit,
+        views_root,
     )
 
 
@@ -330,6 +369,20 @@ def _dish_source(config, root: Path | None, split: str, captures: Path | None, v
     return split_dishes(dataset, Split(split)), lambda dish_id: dataset.dish(
         dish_id, spec, views_root
     )
+
+
+def _load_run(run_dir: Path, calibration: Path | None) -> list[dict]:
+    """Read a run's records, as Calibrated Estimates when a calibration is given."""
+    from weighealthy.experiments.runner import load_records
+
+    records = load_records(run_dir)
+    if calibration is None:
+        return records
+
+    from weighealthy.estimation.food_table import FoodTable
+    from weighealthy.experiments.calibration import Calibration, apply_calibration
+
+    return apply_calibration(records, Calibration.load(calibration), FoodTable.load())
 
 
 def _truth(root: Path | None, captures: Path | None, dish_ids):

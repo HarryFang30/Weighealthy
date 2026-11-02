@@ -1,11 +1,16 @@
 # Top-down View only, scaled by the Nutrition5k Rig.
+# Rig constants come from `weighealthy benchmark reconstruction`; see docs/adr/0001.
 name: single_view
 views:
   top_down: true
   side_count: 0
+recognizer:
+  model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
+segmenter:
+  model: ${WEIGHEALTHY_MODELS}/sam3
 reconstructor:
   name: vggt
-  model: facebook/VGGT-1B
+  model: ${WEIGHEALTHY_MODELS}/VGGT-1B
 scale:
   anchor: rig
   meters_per_unit: 0.362

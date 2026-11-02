@@ -1,7 +1,8 @@
 """Run an estimator over many Dishes and store one JSON line per Dish.
 
 A Dish that fails counts as an Estimate of zero rather than being dropped, so failures cannot
-flatter the metrics. Finished Dishes are skipped when a run is resumed.
+flatter the metrics. Running out of GPU memory says nothing about the Dish, so it stops the run
+instead. Finished Dishes are skipped when a run is resumed.
 """
 
 from __future__ import annotations
@@ -64,6 +65,8 @@ def _estimate_record(
     try:
         return _to_record(estimator.estimate(make_dish(dish_id)), failed=False, error="")
     except Exception as error:  # noqa: BLE001 - any failure counts as a zero Estimate
+        if "out of memory" in str(error).lower():
+            raise
         return _to_record(DishEstimate(dish_id), failed=True, error=repr(error))
 
 

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Sequence
 from typing import Protocol
 
-from weighealthy.domain import View, ViewKind
+from weighealthy.domain import DishError, View, ViewKind
 
 FOOD_LIST_PROMPT = """\
 These photos show one dish from different angles.
@@ -17,7 +16,7 @@ anything you cannot see.
 Answer only with JSON in this form: {"foods": ["tomato", "lettuce"]}"""
 
 
-class RecognitionError(ValueError):
+class RecognitionError(DishError):
     """The model's answer could not be read as a food list."""
 
 
@@ -39,13 +38,19 @@ def select_views(views: Sequence[View], limit: int) -> list[View]:
 
 
 def parse_food_list(answer: str) -> list[str]:
-    """Extract unique, lowercase food names from a model answer."""
-    match = re.search(r"\{.*\}", answer, flags=re.DOTALL)
+    """Extract unique, lowercase food names from a model answer.
+
+    Reads the list itself, because answers sometimes lose the closing brace or run out of tokens.
+    Some answers ignore the requested form and use a Markdown list instead.
+    """
+    match = re.search(r'"foods"\s*:\s*\[(.*?)(\]|$)', answer, flags=re.DOTALL)
     if match is None:
-        raise RecognitionError(f"No JSON object in answer: {answer!r}")
-    try:
-        foods = json.loads(match.group())["foods"]
-    except (json.JSONDecodeError, KeyError) as error:
-        raise RecognitionError(f"Malformed food list: {answer!r}") from error
-    names = [str(food).strip().lower() for food in foods]
-    return list(dict.fromkeys(name for name in names if name))
+        names = re.findall(r"^\s*[-*]\s+\**(.+?)\**\s*$", answer, flags=re.MULTILINE)
+        if not names:
+            raise RecognitionError(f"No food list in answer: {answer!r}")
+    else:
+        names = re.findall(r'"([^"]*)"', match.group(1))
+        if not match.group(2) and not names:
+            raise RecognitionError(f"Malformed food list: {answer!r}")
+    cleaned = (name.strip().lower() for name in names)
+    return list(dict.fromkeys(name for name in cleaned if name))

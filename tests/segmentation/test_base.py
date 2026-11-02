@@ -1,6 +1,18 @@
 import numpy as np
 
-from weighealthy.segmentation.base import ScoredMask, exclusive_food_masks, merge_instances
+from weighealthy.segmentation.base import (
+    ScoredMask,
+    exclusive_food_masks,
+    food_masks_in_region,
+    merge_instances,
+)
+
+CONFIDENT = 0.5
+
+
+def _instances(*rows: tuple[list[bool], float]) -> tuple[np.ndarray, np.ndarray]:
+    masks = np.array([[row] for row, _ in rows], dtype=bool).reshape(len(rows), 1, -1)
+    return masks, np.array([score for _, score in rows])
 
 
 def test_merge_instances_unions_masks_and_keeps_best_score():
@@ -21,3 +33,63 @@ def test_contested_pixels_go_to_the_highest_score():
     assert masks["rice"].tolist() == [[True, False, False]]
     assert masks["egg"].tolist() == [[False, True, True]]
     assert list(masks) == ["rice", "egg"]
+
+
+def test_a_weakly_named_food_still_covers_the_food_region():
+    region = np.array([[True, True, True, False]])
+    masks = food_masks_in_region(
+        {"lettuce": _instances(([True, False, False, False], 0.3))}, region, CONFIDENT
+    )
+    assert masks["lettuce"].tolist() == [[True, True, True, False]]
+
+
+def test_weak_instances_count_only_inside_the_food_region():
+    region = np.array([[True, False, False, False]])
+    masks = food_masks_in_region(
+        {"lettuce": _instances(([True, True, True, True], 0.3))}, region, CONFIDENT
+    )
+    assert masks["lettuce"].tolist() == [[True, False, False, False]]
+
+
+def test_confident_instances_may_extend_beyond_the_food_region():
+    region = np.array([[True, False, False, False]])
+    masks = food_masks_in_region(
+        {"grapes": _instances(([False, False, False, True], 0.9))}, region, CONFIDENT
+    )
+    assert masks["grapes"].tolist() == [[True, False, False, True]]
+
+
+def test_unclaimed_food_joins_the_nearest_food_mask():
+    region = np.array([[True, True, True, True, True, True]])
+    masks = food_masks_in_region(
+        {
+            "rice": _instances(([True, False, False, False, False, False], 0.9)),
+            "egg": _instances(([False, False, False, False, False, True], 0.8)),
+        },
+        region,
+        CONFIDENT,
+    )
+    assert masks["rice"].tolist() == [[True, True, True, False, False, False]]
+    assert masks["egg"].tolist() == [[False, False, False, True, True, True]]
+
+
+def test_a_food_region_with_no_named_mask_goes_to_the_first_name():
+    region = np.array([[True, True, False]])
+    # With no detections, SAM 3 returns an empty stack at its own mask size, not the image's.
+    empty = (np.zeros((0, 288, 288), dtype=bool), np.zeros(0))
+    masks = food_masks_in_region({"pork ribs": empty, "cabbage": empty}, region, CONFIDENT)
+    assert list(masks) == ["pork ribs"]
+    assert masks["pork ribs"].tolist() == region.tolist()
+
+
+def test_without_a_food_region_only_named_masks_remain():
+    masks = food_masks_in_region(
+        {"rice": _instances(([True, False], 0.3))},
+        None,
+        CONFIDENT,
+    )
+    assert masks["rice"].tolist() == [[True, False]]
+
+
+def test_no_names_give_no_food_masks():
+    assert food_masks_in_region({}, np.array([[True]]), CONFIDENT) == {}

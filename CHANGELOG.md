@@ -9,13 +9,14 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Data: Nutrition5k labels, resumable downloads, motion-based Side View selection, self-captured Dishes, and Scan Chain validation splits.
-- Reconstruction: adapters for VGGT, VGGT-Omega, Pi3X and Depth Anything 3, with a benchmark against the overhead depth sensor on fixed Dishes.
-- Recognition: Qwen3.5 food naming and Vocabulary matching.
+- Reconstruction: adapters for VGGT, VGGT-Omega, Pi3X and Depth Anything 3, with a benchmark against the overhead depth sensor on fixed Dishes. VGGT-Omega handles several Views and VGGT-1B the Top-down View alone, as chosen on the validation split.
+- Recognition: Qwen3.5 food naming, read from JSON or a Markdown list, and Vocabulary matching.
 - Segmentation: SAM 3 Food Masks through Transformers, with the "food" prompt deciding where food is.
 - Scale: MCard, Rig and model-metric Scale Anchors, and `--fallback-metric` for Dishes with no measurable MCard.
 - Estimation: Support Surface, Food Volume, and a Food Table with FAO/INFOODS densities.
 - Pipeline: YAML configuration, stage orchestration and a stage cache.
-- Experiments: resumable runs, calibration, MAE metrics, paired bootstrap comparison, and a script that shares a configuration across GPUs.
+- Experiments: resumable runs, calibration, MAE metrics, paired bootstrap comparison of Raw or Calibrated Estimates, and a script that shares a configuration across GPUs.
+- Results on the Nutrition5k test split in the README, with a real example overlay.
 - Baselines: a kit for hand-run chat baselines and a direct vision-language baseline.
 - Visualization: teaser-style overlay and result panel.
 - Repository scaffold, tooling and continuous integration.

@@ -1,4 +1,4 @@
-"""Draw Food Masks over a View beside a table of Estimates, as in the project's teaser figure."""
+"""Draw Food Masks over a View beside a table of Estimates, like the proposal's teaser figure."""
 
 from __future__ import annotations
 

@@ -18,7 +18,7 @@ from weighealthy.segmentation.base import food_masks_in_region, merge_instances
 
 FOOD_PROMPT = "food"
 VESSEL_PROMPTS = ("plate", "bowl")
-CARD_PROMPT = "card"
+CARD_PROMPT = "credit card"
 WEAK_NAME_SCORE = 0.25
 
 

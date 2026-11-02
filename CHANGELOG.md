@@ -6,9 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Fusion: the pipeline can ask Qwen3.5-4B for a Direct Estimate from the Top-down View, and the calibration weighs it against the measured totals to give the Fused Estimate. `configs/multi_view_omega_fused.yaml` uses it, and `calibrate --no-fusion` leaves it out. See [ADR 0006](docs/adr/0006-fuse-the-measured-totals-with-the-direct-estimate.md).
+- Results: a second look at the test split with the Fused Estimate, calibrated on all 2014 fit Dishes. It has errors of 50.2 g and 88.9 kcal, against 63.8 g and 120.1 kcal for the measured totals alone.
+
 ### Changed
 
 - Calibration: the Dish-level correction is fitted by least absolute deviation instead of least squares, the loss the metrics measure. On the validation split this lowers the nine-photo pipeline's energy error from 119.5 to 108.8 kcal.
+- `evaluate --calibration` names its metrics file after the calibration, such as `metrics_calibration.json`, instead of `metrics_calibrated.json`.
 
 ## [0.1.0] - 2026-11-02
 

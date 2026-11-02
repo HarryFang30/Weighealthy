@@ -1,9 +1,15 @@
 import numpy as np
 import pytest
 
-from fakes import FakeRecognizer, FakeReconstructor, FakeSegmenter, FixedAnchor
+from fakes import (
+    FakeDirectEstimator,
+    FakeRecognizer,
+    FakeReconstructor,
+    FakeSegmenter,
+    FixedAnchor,
+)
 from synthetic import top_down_scene
-from weighealthy.domain import Dish, DishError, View, ViewKind, ViewMasks
+from weighealthy.domain import DirectEstimate, Dish, DishError, View, ViewKind, ViewMasks
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline import Pipeline, PipelineConfig
 from weighealthy.pipeline.cache import StageCache, stage_key
@@ -11,7 +17,7 @@ from weighealthy.pipeline.cache import StageCache, stage_key
 DISH = Dish("dish_1", (View("top", "top.png", ViewKind.TOP_DOWN),))
 
 
-def _pipeline(cache=None) -> tuple[Pipeline, FakeRecognizer, FakeSegmenter, float]:
+def _pipeline(cache=None, direct=None) -> tuple[Pipeline, FakeRecognizer, FakeSegmenter, float]:
     reconstruction, masks, true_volume = top_down_scene(units_per_meter=2.0)
     recognizer = FakeRecognizer(["rice"])
     segmenter = FakeSegmenter(masks)
@@ -22,6 +28,7 @@ def _pipeline(cache=None) -> tuple[Pipeline, FakeRecognizer, FakeSegmenter, floa
         anchor=FixedAnchor(0.5),
         table=FoodTable.load().with_densities({"rice": 0.7}),
         cache=cache,
+        direct=direct,
     )
     return pipeline, recognizer, segmenter, true_volume
 
@@ -34,6 +41,38 @@ def test_pipeline_estimates_mass_and_energy_from_volume():
     assert estimate.foods[0].volume_ml == pytest.approx(true_volume, rel=0.08)
     assert estimate.mass_g == pytest.approx(true_volume * 0.7, rel=0.08)
     assert estimate.energy_kcal == pytest.approx(true_volume * 0.7 * 1.3, rel=0.08)
+    assert estimate.direct is None
+
+
+def test_pipeline_adds_the_direct_estimate_to_the_measured_one():
+    direct = FakeDirectEstimator('{"mass_g": 300, "energy_kcal": 450}')
+    measured = _pipeline()[0].estimate(DISH)
+
+    estimate = _pipeline(direct=direct)[0].estimate(DISH)
+
+    assert estimate.direct == DirectEstimate(300.0, 450.0)
+    assert estimate.mass_g == pytest.approx(measured.mass_g)
+
+
+def test_an_unreadable_direct_answer_leaves_the_measured_estimate():
+    pipeline = _pipeline(direct=FakeDirectEstimator("About 300 g."))[0]
+    estimate = pipeline.estimate(DISH)
+
+    assert estimate.direct is None
+    assert estimate.mass_g > 0
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [('{"mass_g": 300, "energy_kcal": 450}', DirectEstimate(300.0, 450.0)), ("No idea.", None)],
+)
+def test_cache_keeps_direct_answers_readable_or_not(tmp_path, answer, expected):
+    direct = FakeDirectEstimator(answer)
+    pipeline = _pipeline(StageCache(tmp_path), direct)[0]
+    pipeline.estimate(DISH)
+
+    assert pipeline.estimate(DISH).direct == expected
+    assert direct.calls == 1
 
 
 def test_cache_skips_recognition_and_segmentation_on_the_second_run(tmp_path):
@@ -79,8 +118,16 @@ def test_stage_key_depends_on_settings():
 
 @pytest.mark.parametrize(
     "name",
-    ["single_view", "multi_view", "multi_view_omega", "capture_mcard", "capture_mcard_single"],
+    [
+        "single_view",
+        "multi_view",
+        "multi_view_omega",
+        "multi_view_omega_fused",
+        "capture_mcard",
+        "capture_mcard_single",
+    ],
 )
 def test_shipped_configs_load(name):
     config = PipelineConfig.from_yaml(f"configs/{name}.yaml")
     assert config.name == name
+    assert (config.direct is not None) == name.endswith("_fused")

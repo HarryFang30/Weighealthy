@@ -37,6 +37,7 @@ def _write_run(run_dir, offset: float) -> None:
             "failed": False,
             "error": "",
             "foods": [],
+            "direct": {"mass_g": mass, "energy_kcal": energy},
         }
         for dish_id, mass, energy in [("dish_1", 200.0, 100.0), ("dish_2", 400.0, 300.0)]
     ]
@@ -152,6 +153,21 @@ def test_calibrate_reports_a_run_with_no_successes(tmp_path):
     assert "successful" in result.output
 
 
+def test_calibrate_fuses_direct_estimates_unless_told_not_to(tmp_path):
+    _write_labels(tmp_path)
+    _write_run(tmp_path / "run", offset=0.0)
+    args = ["calibrate", "--run-dir", str(tmp_path / "run"), "--root", str(tmp_path)]
+
+    fused = runner.invoke(app, [*args, "--output", str(tmp_path / "fused.json")])
+    linear = runner.invoke(app, [*args, "--output", str(tmp_path / "linear.json"), "--no-fusion"])
+
+    assert fused.exit_code == 0, fused.output
+    assert "Fused" in fused.output
+    assert Calibration.load(tmp_path / "fused.json").fused_mass is not None
+    assert linear.exit_code == 0, linear.output
+    assert Calibration.load(tmp_path / "linear.json").fused_mass is None
+
+
 def test_evaluate_writes_metrics(tmp_path):
     _write_labels(tmp_path)
     run_dir = tmp_path / "run"
@@ -164,6 +180,20 @@ def test_evaluate_writes_metrics(tmp_path):
     assert metrics["mass_g_mae"] == 30.0
     assert metrics["mass_g_mae_pct"] == 10.0
     assert "run" in result.output
+
+
+def test_evaluate_names_the_metrics_after_the_calibration(tmp_path):
+    _write_labels(tmp_path)
+    run_dir = tmp_path / "run"
+    _write_run(run_dir, offset=30.0)
+    for name in ("calibration", "calibration_measured"):
+        Calibration({}, mass_intercept=200.0).save(tmp_path / f"{name}.json")
+        args = ["evaluate", "--run-dir", str(run_dir), "--root", str(tmp_path)]
+        result = runner.invoke(app, [*args, "--calibration", str(tmp_path / f"{name}.json")])
+        assert result.exit_code == 0, result.output
+
+    assert (run_dir / "metrics_calibration.json").exists()
+    assert (run_dir / "metrics_calibration_measured.json").exists()
 
 
 def test_compare_prefers_the_better_run(tmp_path):

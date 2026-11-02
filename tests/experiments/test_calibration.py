@@ -17,11 +17,12 @@ def _label(dish_id: str, name: str, grams: float, extra_grams: float = 0.0) -> D
     return DishLabel(dish_id, grams, grams + extra_grams, 0, 0, 0, tuple(ingredients))
 
 
-def _record(dish_id: str, entry: str, volume: float) -> dict:
+def _record(dish_id: str, entry: str, volume: float, direct: tuple | None = None) -> dict:
     return {
         "dish_id": dish_id,
         "failed": False,
         "foods": [{"label": {"vocabulary_entry": entry}, "volume_ml": volume}],
+        "direct": {"mass_g": direct[0], "energy_kcal": direct[1]} if direct else None,
     }
 
 
@@ -95,7 +96,75 @@ def test_the_correction_follows_most_dishes_rather_than_one_outlier():
     assert calibration.energy_intercept == pytest.approx(40.0, abs=1e-6)
 
 
-def test_calibration_round_trips_through_disk(tmp_path):
-    original = Calibration({"rice": 0.5}, energy_slope=1.2)
+def _fusion_dishes(table: FoodTable) -> tuple[dict, list[dict]]:
+    """Dishes whose truth is half the measured total and half the Direct Estimate, minus 20."""
+    labels, records = {}, []
+    rice = table.record("rice")
+    direct_masses = [120.0, 80.0, 260.0, 200.0, 330.0, 290.0, 450.0]
+    direct_energies = [150.0, 140.0, 300.0, 330.0, 360.0, 420.0, 500.0]
+    for i, volume in enumerate([100.0, 150.0, 200.0, 250.0, 300.0, 350.0, 400.0]):
+        dish_id = f"d{i}"
+        mass = volume * rice.density_g_per_ml
+        energy = mass * rice.energy_kcal_per_g
+        labels[dish_id] = DishLabel(
+            dish_id,
+            0.5 * energy + 0.5 * direct_energies[i] - 20,
+            0.5 * mass + 0.5 * direct_masses[i] - 20,
+            0,
+            0,
+            0,
+            (),
+        )
+        records.append(_record(dish_id, "rice", volume, (direct_masses[i], direct_energies[i])))
+    return labels, records
+
+
+def test_fusion_weighs_the_measured_totals_against_the_direct_estimate():
+    table = FoodTable.load()
+    labels, records = _fusion_dishes(table)
+
+    calibration = fit_calibration(records, labels, table)
+
+    assert calibration.fused_mass == pytest.approx((0.5, 0.5, -20.0), abs=1e-6)
+    assert calibration.fused_energy == pytest.approx((0.5, 0.5, -20.0), abs=1e-6)
+    for result in apply_calibration(records, calibration, table):
+        assert result["mass_g"] == pytest.approx(labels[result["dish_id"]].mass_g, abs=1e-6)
+
+
+def test_fusion_is_left_out_on_request():
+    table = FoodTable.load()
+    labels, records = _fusion_dishes(table)
+    calibration = fit_calibration(records, labels, table, fuse=False)
+    assert calibration.fused_mass is None
+    assert calibration.fused_energy is None
+
+
+def test_a_dish_without_a_direct_estimate_keeps_the_linear_correction():
+    table = FoodTable.load()
+    calibration = Calibration(
+        {"rice": 0.5}, mass_slope=2.0, fused_mass=(0.5, 0.5, 0.0), fused_energy=(0.5, 0.5, 0.0)
+    )
+    records = [_record("d0", "rice", 100.0, direct=(250.0, 200.0)), _record("d1", "rice", 100.0)]
+
+    fused, linear = apply_calibration(records, calibration, table)
+
+    assert fused["mass_g"] == pytest.approx(0.5 * 50.0 + 0.5 * 250.0)
+    assert linear["mass_g"] == pytest.approx(2.0 * 50.0)
+
+
+@pytest.mark.parametrize(
+    "original",
+    [
+        Calibration({"rice": 0.5}, energy_slope=1.2),
+        Calibration({}, fused_mass=(0.5, 0.5, -20.0), fused_energy=(0.4, 0.6, -10.0)),
+    ],
+)
+def test_calibration_round_trips_through_disk(tmp_path, original):
     original.save(tmp_path / "calibration.json")
     assert Calibration.load(tmp_path / "calibration.json") == original
+
+
+def test_calibrations_from_before_fusion_still_load(tmp_path):
+    path = tmp_path / "calibration.json"
+    path.write_text('{"densities": {}, "mass_slope": 1.1, "mass_intercept": 5.0}')
+    assert Calibration.load(path) == Calibration({}, mass_slope=1.1, mass_intercept=5.0)

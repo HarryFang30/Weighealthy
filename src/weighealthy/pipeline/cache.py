@@ -1,4 +1,4 @@
-"""Disk cache for the slow stages, so geometry changes do not re-run recognition or segmentation.
+"""Disk cache for the slow stages, so geometry changes do not re-run the models that read images.
 
 Reconstruction is not cached: it takes under a second per Dish and its output is large.
 """
@@ -8,11 +8,12 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 
-from weighealthy.domain import ViewMasks
+from weighealthy.domain import DirectEstimate, ViewMasks
 
 KEY_LENGTH = 16
 
@@ -36,6 +37,19 @@ class StageCache:
         path.write_text(json.dumps(names))
         return names
 
+    def direct_estimate(
+        self, dish_id: str, key: str, compute: Callable[[], DirectEstimate | None]
+    ) -> DirectEstimate | None:
+        """An unreadable answer is stored as None, since asking again gives the same answer."""
+        path = self._root / "direct" / key / f"{dish_id}.json"
+        if path.exists():
+            totals = json.loads(path.read_text())
+            return DirectEstimate(**totals) if totals is not None else None
+        estimate = compute()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(estimate) if estimate is not None else None))
+        return estimate
+
     def masks(
         self, dish_id: str, key: str, compute: Callable[[], dict[str, ViewMasks]]
     ) -> dict[str, ViewMasks]:
@@ -52,6 +66,11 @@ class NoCache:
     """Compute every stage each time."""
 
     def food_names(self, dish_id: str, key: str, compute: Callable[[], list[str]]) -> list[str]:
+        return compute()
+
+    def direct_estimate(
+        self, dish_id: str, key: str, compute: Callable[[], DirectEstimate | None]
+    ) -> DirectEstimate | None:
         return compute()
 
     def masks(

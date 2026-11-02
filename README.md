@@ -18,6 +18,9 @@ flowchart LR
     segmentation --> anchor
     anchor --> volume[Food Volume<br/>height above the Support Surface]
     volume --> nutrition[Mass and calories<br/>Food Table]
+    views --> direct[Direct Estimate<br/>Qwen3.5-4B]
+    nutrition --> fusion[Fused Estimate<br/>calibration]
+    direct --> fusion
 ```
 
 1. **Recognition** names the visible foods, such as tomato, lettuce and chicken, and maps each name to a Vocabulary entry.
@@ -25,12 +28,34 @@ flowchart LR
 3. **Reconstruction** recovers camera poses and depth from the View Set.
 4. **Scale** converts the Reconstruction to meters using a Scale Anchor.
 5. **Estimation** integrates each Food Item's height above the Support Surface into a volume, then applies density and energy per gram from the Food Table. On Nutrition5k, a calibration fitted on training Dishes then corrects densities and Dish totals.
+6. **Fusion** asks Qwen3.5-4B for the Dish totals from the Top-down View, the Direct Estimate, and weighs them against the measured totals. The weights are fitted on the same training Dishes, so fusion is used on Nutrition5k only.
 
 The terms above are defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are recorded in [docs/adr](docs/adr).
 
 ## Results
 
-These are Nutrition5k's 401 complete test Dishes, scored once with v0.1.0 after every choice was made on the validation split. Each cell is the mean absolute error per Dish, with that error as a percentage of the mean true value (206 g and 272 kcal) in brackets.
+These are Nutrition5k's 401 complete test Dishes. Each cell is the mean absolute error per Dish, with that error as a percentage of the mean true value (206 g and 272 kcal) in brackets. The test split has been scored twice, each time after every choice was made on the validation split: first with v0.1.0, then with the Fused Estimate.
+
+### Second look: the Fused Estimate
+
+| Method | Photos | Mass | Energy |
+|---|---|---|---|
+| Pipeline fused with the Direct Estimate | Top-down and 8 side | **50.2 g (24.3%)** | **88.9 kcal (32.7%)** |
+| Pipeline, measured totals only | Top-down and 8 side | 63.8 g (30.9%) | 120.1 kcal (44.2%) |
+| Qwen3.5-4B Direct Estimate | Top-down | 77.8 g (37.7%) | 104.5 kcal (38.5%) |
+
+Both pipeline rows use VGGT-Omega and a calibration fitted on the 2014 fit Dishes of the full training download, with Effective Density and corrections fitted by least absolute deviation. The Fused Estimate weighs the measured totals against Qwen3.5-4B's Direct Estimate from the Top-down View, with weights of 0.47 and 0.51 for mass and 0.37 and 0.54 for energy. One Dish failed because no food was recognized, and it counts as 0 g and 0 kcal.
+
+Paired bootstrap comparisons, from `weighealthy compare`:
+
+- Fusion lowers the errors of the measured totals by 13.6 g (95% CI 9.4 to 18.0) and 31.3 kcal (23.3 to 39.9).
+- Against the Direct Estimate alone, the Fused Estimate's errors are 27.6 g (22.4 to 32.9) and 15.6 kcal (6.4 to 24.5) lower.
+
+This is a second look at the same Dishes. The first look showed the Direct Estimate ahead on energy, which led to trying fusion on the validation split; see [ADR 0006](docs/adr/0006-fuse-the-measured-totals-with-the-direct-estimate.md). On the 215 validation Dishes the errors were 50.3 g and 89.5 kcal for the Fused Estimate, 65.5 g and 104.1 kcal for the measured totals, and 68.1 g and 114.7 kcal for the Direct Estimate.
+
+The measured totals also improved on v0.1.0's 71.3 g and 128.5 kcal. The calibration now uses 2014 fit Dishes instead of 897, and its correction is fitted by least absolute deviation instead of least squares, because the metrics are mean absolute errors and a few Dishes with very large errors pulled the least-squares line. On the earlier validation split, the switch to least absolute deviation alone lowered the energy error from 119.5 to 108.8 kcal (95% CI of the difference -18.5 to -1.9).
+
+### First look: v0.1.0
 
 | Method | Photos | Mass | Energy |
 |---|---|---|---|
@@ -39,7 +64,7 @@ These are Nutrition5k's 401 complete test Dishes, scored once with v0.1.0 after 
 | Qwen3.5-4B asked for the totals | Top-down | 77.8 g (37.7%) | **104.5 kcal (38.5%)** |
 | Qwen3.5-4B asked for the totals | Top-down and 3 side | 94.7 g (45.9%) | 125.1 kcal (46.1%) |
 
-The pipeline rows are Calibrated Estimates, with Effective Density and a Dish-level linear correction fitted on the 897 fit Dishes. Raw Estimates, which use FAO/INFOODS densities only, have errors of 74.2 g and 160.7 kcal with nine photos, and 107.7 g and 187.0 kcal with the Top-down View alone. In both pipeline configurations one Dish failed because no food was recognized, and it counts as 0 g and 0 kcal.
+The pipeline rows are Calibrated Estimates, with Effective Density and a Dish-level linear correction fitted by least squares on 897 fit Dishes from a 1000-Dish sample of the training split. Raw Estimates, which use FAO/INFOODS densities only, have errors of 74.2 g and 160.7 kcal with nine photos, and 107.7 g and 187.0 kcal with the Top-down View alone. In both pipeline configurations one Dish failed because no food was recognized, and it counts as 0 g and 0 kcal.
 
 Paired bootstrap comparisons, from `weighealthy compare`:
 
@@ -48,11 +73,11 @@ Paired bootstrap comparisons, from `weighealthy compare`:
 
 Validation chose VGGT-Omega for nine photos: with calibration, its mass error was 67.5 g, against 83.9 g for VGGT-1B with the same photos and 85.5 g for VGGT-1B with the Top-down View alone. See [ADR 0001](docs/adr/0001-select-reconstruction-models-by-benchmark.md). The hand-run Claude and ChatGPT baselines use 50 of the test Dishes; see [Baselines](#baselines).
 
-Since v0.1.0 the Dish-level correction is fitted by least absolute deviation instead of least squares, because the metrics are mean absolute errors and a few Dishes with very large errors pulled the least-squares line. On the validation split this lowered the nine-photo pipeline's energy error from 119.5 to 108.8 kcal (paired difference -10.7 kcal, 95% CI -18.5 to -1.9) and its mass error from 67.5 to 65.1 g (-2.5 g, -6.0 to 1.1). The test split has not been scored with this change.
+### Context and remaining errors
 
-For context, the Nutrition5k paper trains networks on its own training Dishes. From the overhead RGB image it reports 40.4 g (18.8%) and 70.6 kcal (26.1%), and 29.4 g (13.7%) and 41.3 kcal (16.5%) when it also reads the depth sensor. This pipeline fits only the calibration on Nutrition5k.
+The Nutrition5k paper trains networks on its own training Dishes. From the overhead RGB image it reports 40.4 g (18.8%) and 70.6 kcal (26.1%), and 29.4 g (13.7%) and 41.3 kcal (16.5%) when it also reads the depth sensor. This pipeline fits only the calibration on Nutrition5k.
 
-Most of the remaining energy error comes from mass. On the validation split, multiplying the true mass by the pipeline's energy per gram would leave an energy error of 63.1 kcal.
+Most of the energy error of the measured totals comes from mass. On the validation split, multiplying the true mass by the pipeline's energy per gram would leave an energy error of 63.1 kcal.
 
 In the training Dishes with the largest errors, three causes stood out:
 
@@ -127,7 +152,7 @@ weighealthy evaluate --run-dir runs/captures --captures captures
 
 ### Reproduce the Nutrition5k experiments
 
-Each step uses only the data it names, and the test split runs once, after every choice is made.
+Each step uses only the data it names, and the test split runs only after every choice is made.
 
 ```bash
 # 1. Compare reconstruction models on fixed Dishes and measure the Rig constants for configs/.
@@ -147,11 +172,23 @@ scripts/run_config.sh configs/single_view.yaml runs/nutrition5k "0 1 2" test
 weighealthy compare --run-a runs/nutrition5k/multi_view_omega_test --run-b runs/nutrition5k/single_view_test \
     --calibration-a runs/nutrition5k/multi_view_omega_fit/calibration.json \
     --calibration-b runs/nutrition5k/single_view_fit/calibration.json
+
+# 4. Add the Direct Estimate and fuse it, then score the fused and the measured-only calibration.
+scripts/run_config.sh configs/multi_view_omega_fused.yaml runs/nutrition5k "0 1 2" fit val
+weighealthy calibrate --run-dir runs/nutrition5k/multi_view_omega_fused_fit --no-fusion \
+    --output runs/nutrition5k/multi_view_omega_fused_fit/calibration_measured.json
+weighealthy evaluate --run-dir runs/nutrition5k/multi_view_omega_fused_val \
+    --calibration runs/nutrition5k/multi_view_omega_fused_fit/calibration_measured.json
+scripts/run_config.sh configs/multi_view_omega_fused.yaml runs/nutrition5k "0 1 2" test
+weighealthy compare --run-a runs/nutrition5k/multi_view_omega_fused_test \
+    --run-b runs/nutrition5k/multi_view_omega_fused_test --field energy_kcal \
+    --calibration-a runs/nutrition5k/multi_view_omega_fused_fit/calibration.json \
+    --calibration-b runs/nutrition5k/multi_view_omega_fused_fit/calibration_measured.json
 ```
 
-Runs resume where they stopped. Recognition and segmentation results are cached, so configurations that differ only in Reconstruction reuse them. Delete the cache after changing either stage's code.
+Runs resume where they stopped. Recognition, segmentation and Direct Estimates are cached, so configurations that differ only in Reconstruction reuse them. Delete the cache after changing the code of a cached stage.
 
-Metrics follow Nutrition5k's `compute_eval_statistics.py`: MAE and MAE as a percentage of the mean ground truth. A Dish that fails counts as an Estimate of zero and is reported in the failure rate. Pass `--calibration` to `evaluate` to score the Calibrated Estimate.
+Metrics follow Nutrition5k's `compute_eval_statistics.py`: MAE and MAE as a percentage of the mean ground truth. A Dish that fails counts as an Estimate of zero and is reported in the failure rate. Pass `--calibration` to `evaluate` to score the Calibrated Estimate. A calibration fitted on a run with Direct Estimates gives the Fused Estimate.
 
 ### Baselines
 
@@ -160,13 +197,13 @@ Claude and ChatGPT are run by hand. Export a fixed sample of test Dishes, paste 
 ```bash
 weighealthy baseline export --output runs/baseline_kit --dishes 50
 weighealthy baseline evaluate --results runs/baseline_kit/results.csv \
-    --compare-run runs/nutrition5k/multi_view_omega_test \
-    --calibration runs/nutrition5k/multi_view_omega_fit/calibration.json \
+    --compare-run runs/nutrition5k/multi_view_omega_fused_test \
+    --calibration runs/nutrition5k/multi_view_omega_fused_fit/calibration.json \
     --compare-run runs/nutrition5k/single_view_test \
     --calibration runs/nutrition5k/single_view_fit/calibration.json
 ```
 
-The vision-language model can also estimate Dish totals directly, with no geometry:
+The vision-language model's Direct Estimate can also be scored on its own, with no geometry:
 
 ```bash
 weighealthy baseline vlm --config configs/multi_view.yaml --split test --output runs/nutrition5k/qwen_direct_multi
@@ -182,13 +219,13 @@ Each module sits behind a small interface, so models can be swapped through conf
 |---|---|
 | [`domain.py`](src/weighealthy/domain.py) | Core types shared by every stage |
 | [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; self-captured Dishes; Scan Chains |
-| [`recognition/`](src/weighealthy/recognition) | `Recognizer` interface, Qwen3.5 model, Vocabulary matching |
+| [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching |
 | [`segmentation/`](src/weighealthy/segmentation) | `Segmenter` interface, SAM 3 model, Food Mask merging |
 | [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, image preparation, camera geometry |
 | [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard, Rig, model-metric and fallback anchors |
 | [`estimation/`](src/weighealthy/estimation) | Labeled points, Support Surface, Food Volume, Food Table, nutrition |
 | [`pipeline/`](src/weighealthy/pipeline) | Configuration, stage orchestration, stage cache |
-| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration, reconstruction benchmark |
+| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark |
 | [`evaluation/`](src/weighealthy/evaluation) | Metrics, paired comparison, result tables |
 | [`baselines/`](src/weighealthy/baselines) | Hand-run baseline kit and direct vision-language baseline |
 | [`viz/`](src/weighealthy/viz) | Teaser-style overlay and result panel |

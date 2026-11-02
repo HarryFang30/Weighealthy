@@ -93,11 +93,20 @@ class FoodEstimate:
 
 
 @dataclass(frozen=True)
+class DirectEstimate:
+    """Dish totals that a vision-language model states from the Views, with no geometry."""
+
+    mass_g: float
+    energy_kcal: float
+
+
+@dataclass(frozen=True)
 class DishEstimate:
-    """Estimate for a whole Dish."""
+    """Estimate for a whole Dish, with the Direct Estimate when the pipeline asked for one."""
 
     dish_id: str
     foods: tuple[FoodEstimate, ...] = field(default=())
+    direct: DirectEstimate | None = None
 
     @property
     def mass_g(self) -> float:

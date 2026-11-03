@@ -41,6 +41,8 @@ class SegmenterConfig(_Section):
 class ReconstructorConfig(_Section):
     name: str = "vggt"
     model: str = "facebook/VGGT-1B"
+    # Stretch each Reconstruction to a View's known focal length; see docs/adr/0011.
+    known_focal_length: bool = False
 
 
 class ScaleConfig(_Section):

@@ -10,5 +10,8 @@ segmenter:
 reconstructor:
   name: vggt
   model: ${WEIGHEALTHY_MODELS}/VGGT-1B
+  # VGGT-1B reads the focal length too long and draws food too tall for its width, so the
+  # Reconstruction is stretched to the photo's EXIF focal length; see docs/adr/0011.
+  known_focal_length: true
 scale:
   anchor: card

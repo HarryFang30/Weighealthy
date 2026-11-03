@@ -24,9 +24,8 @@ from weighealthy.data.nutrition5k import (
     ViewSetSpec,
     load_sensor_depth,
 )
-from weighealthy.domain import ReconstructedView
 from weighealthy.reconstruction import build_reconstructor
-from weighealthy.reconstruction.geometry import resample_to_view
+from weighealthy.reconstruction.geometry import resample_to_view, view_focal_length
 
 BACKGROUND_MARGIN_M = 0.02
 FOOD_MIN_HEIGHT_M = 0.005
@@ -106,16 +105,6 @@ def compare_depth(
             abs(predicted_volume - sensor_volume) / sensor_volume * 100 if has_food else np.nan
         ),
     }
-
-
-def view_focal_length(view: ReconstructedView) -> float:
-    """Recover a View's focal length in depth-map pixels from its points and pose."""
-    height, width = view.depth.shape
-    columns = np.arange(width) - width / 2
-    camera = (view.points - view.world_from_camera[:3, 3]) @ view.world_from_camera[:3, :3]
-    off_axis = np.abs(columns) > width / 4
-    ratios = columns[off_axis] * camera[:, off_axis, 2] / camera[:, off_axis, 0]
-    return float(np.nanmedian(ratios))
 
 
 def benchmark_dishes(

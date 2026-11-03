@@ -8,6 +8,7 @@ from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline.cache import NoCache, StageCache
 from weighealthy.pipeline.config import PipelineConfig, ScaleConfig
 from weighealthy.pipeline.pipeline import Pipeline
+from weighealthy.reconstruction.focal import KnownFocalLength
 from weighealthy.scale import (
     CameraHeightAnchor,
     CardAnchor,
@@ -42,12 +43,15 @@ def build_pipeline(
     # One copy of the vision-language model answers both questions.
     chat = QwenChat(config.recognizer.model, device)
     direct = QwenDirectEstimator(chat, config.direct.max_views) if config.direct else None
+    reconstructor = build_reconstructor(
+        config.reconstructor.name, config.reconstructor.model, device
+    )
+    if config.reconstructor.known_focal_length:
+        reconstructor = KnownFocalLength(reconstructor)
     return Pipeline(
         recognizer=QwenRecognizer(chat, config.recognizer.max_views),
         segmenter=Sam3Segmenter(config.segmenter.model, device, config.segmenter.threshold),
-        reconstructor=build_reconstructor(
-            config.reconstructor.name, config.reconstructor.model, device
-        ),
+        reconstructor=reconstructor,
         anchor=build_anchor(config.scale),
         table=FoodTable.load(),
         cell_size_m=config.estimation.cell_size_m,

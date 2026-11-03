@@ -108,7 +108,9 @@ class Nutrition5k:
         """Assemble a Dish, decoding its Side Views into views_root on first use."""
         selected: list[View] = []
         if views.top_down:
-            selected.append(View("top", self.top_down_rgb(dish_id), ViewKind.TOP_DOWN))
+            selected.append(
+                View("top", self.top_down_rgb(dish_id), ViewKind.TOP_DOWN, SENSOR_FOCAL_PX)
+            )
         if views.side_count:
             output_dir = views_root / dish_id / f"side_{views.side_count}"
             if not output_dir.exists():

@@ -1,14 +1,11 @@
 import numpy as np
 import pytest
 
-from weighealthy.domain import ReconstructedView
 from weighealthy.experiments.reconstruction_benchmark import (
     compare_depth,
     dish_region,
     fit_depth_plane,
-    view_focal_length,
 )
-from weighealthy.reconstruction.geometry import unproject_depth
 
 FOCAL = 200.0
 
@@ -62,19 +59,3 @@ def test_flat_scene_has_no_volume_metrics():
     flat[:, :8] = 0.41
     metrics = compare_depth(flat, flat, FOCAL, FOCAL)
     assert np.isnan(metrics["volume_error_pct"])
-
-
-def test_view_focal_length_recovers_the_intrinsics():
-    depth = np.full((60, 80), 0.5)
-    intrinsics = np.array([[FOCAL, 0, 40.0], [0, FOCAL, 30.0], [0, 0, 1]])
-    pose = np.eye(4)
-    pose[:3, 3] = [0.1, 0.2, 0.3]
-    view = ReconstructedView(
-        view_id="top",
-        points=unproject_depth(depth, intrinsics, pose),
-        depth=depth,
-        confidence=np.ones_like(depth),
-        world_from_camera=pose,
-        crop_box=(0, 0, 80, 60),
-    )
-    assert view_focal_length(view) == pytest.approx(FOCAL)

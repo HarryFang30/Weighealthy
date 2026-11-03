@@ -114,12 +114,48 @@ def test_volume_fills_small_gaps_in_the_top_surface():
     assert volumes["rice"] == pytest.approx(200.0, rel=0.05)
 
 
-def test_columns_belong_to_the_highest_food():
+def test_without_layers_columns_belong_to_the_highest_food():
     low = _box(0, 0.1, 0, 0.1, 0.01)
     high = _box(0.02, 0.08, 0.02, 0.08, 0.03)
-    volumes = integrate_food_volumes({"rice": low, "egg": high}, _flat_surface())
+    volumes = integrate_food_volumes({"rice": low, "egg": high}, _flat_surface(), layers=False)
     assert volumes["egg"] == pytest.approx(0.06 * 0.06 * 0.03 * 1e6, rel=0.07)
     assert volumes["rice"] == pytest.approx((0.01 - 0.0036) * 0.01 * 1e6, rel=0.1)
+
+
+def test_a_food_resting_on_another_keeps_only_the_part_above_it():
+    rice = _box(0, 0.1, 0, 0.1, 0.01)
+    egg = _box(0.02, 0.08, 0.02, 0.08, 0.03)
+    volumes = integrate_food_volumes({"rice": rice, "egg": egg}, _flat_surface())
+    assert volumes["egg"] == pytest.approx(0.06 * 0.06 * 0.02 * 1e6, rel=0.1)
+    assert volumes["rice"] == pytest.approx(0.1 * 0.1 * 0.01 * 1e6, rel=0.1)
+
+
+def test_a_thin_topping_is_counted_as_a_thin_layer():
+    pasta = _box(0, 0.1, 0, 0.1, 0.03)
+    cheese = _box(0.03, 0.07, 0.03, 0.07, 0.033)
+    volumes = integrate_food_volumes({"pasta": pasta, "cheese": cheese}, _flat_surface())
+    assert volumes["cheese"] == pytest.approx(0.04 * 0.04 * 0.003 * 1e6, rel=0.25)
+    assert volumes["pasta"] == pytest.approx(0.1 * 0.1 * 0.03 * 1e6, rel=0.05)
+
+
+def test_foods_side_by_side_on_the_plate_keep_their_columns():
+    rice = _box(0, 0.05, 0, 0.1, 0.02)
+    chicken = _box(0.05, 0.1, 0, 0.1, 0.03)
+    volumes = integrate_food_volumes({"rice": rice, "chicken": chicken}, _flat_surface())
+    assert volumes["chicken"] == pytest.approx(0.05 * 0.1 * 0.03 * 1e6, rel=0.07)
+
+
+def test_a_side_view_of_the_upper_food_lowers_the_surface_beneath_it():
+    rice = _box(0, 0.1, 0, 0.1, 0.01)
+    egg = _box(0.02, 0.08, 0.02, 0.08, 0.03)
+    # Points on the egg's sides, as side Views see them, reaching down to the plate.
+    sides = np.concatenate([_box(0.02, 0.08, 0.02, 0.022, h) for h in np.arange(0.0, 0.03, 0.002)])
+    seen_from_above = integrate_food_volumes({"rice": rice, "egg": egg}, _flat_surface())
+    with_sides = integrate_food_volumes(
+        {"rice": rice, "egg": np.concatenate([egg, sides])}, _flat_surface()
+    )
+    assert with_sides["egg"] > seen_from_above["egg"]
+    assert with_sides["rice"] < seen_from_above["rice"]
 
 
 def test_food_seen_in_a_column_outranks_a_neighbors_filled_gap():

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -9,7 +11,15 @@ from fakes import (
     FixedAnchor,
 )
 from synthetic import top_down_scene
-from weighealthy.domain import DirectEstimate, Dish, DishError, View, ViewKind, ViewMasks
+from weighealthy.domain import (
+    DirectEstimate,
+    Dish,
+    DishError,
+    Reconstruction,
+    View,
+    ViewKind,
+    ViewMasks,
+)
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline import Pipeline, PipelineConfig
 from weighealthy.pipeline.cache import StageCache, stage_key
@@ -73,6 +83,38 @@ def test_cache_keeps_direct_answers_readable_or_not(tmp_path, answer, expected):
 
     assert pipeline.estimate(DISH).direct == expected
     assert direct.calls == 1
+
+
+def _two_view_pipeline(top_masks: ViewMasks) -> tuple[Pipeline, Dish, float]:
+    """A Top-down View and a Side View whose points sit 3 cm off, as misaligned Views do."""
+    reconstruction, masks, true_volume = top_down_scene()
+    top = reconstruction.views[0]
+    side = replace(top, view_id="side", points=top.points + np.array([0.03, 0.0, 0.0]))
+    pipeline = Pipeline(
+        recognizer=FakeRecognizer(["rice"]),
+        segmenter=FakeSegmenter({"top": top_masks, "side": masks["top"]}),
+        reconstructor=FakeReconstructor(Reconstruction((top, side), reconstruction.is_metric)),
+        anchor=FixedAnchor(1.0),
+        table=FoodTable.load().with_densities({"rice": 0.7}),
+    )
+    views = (View("top", "top.png", ViewKind.TOP_DOWN), View("side", "side.png", ViewKind.SIDE))
+    return pipeline, Dish("dish_2", views), true_volume
+
+
+def test_food_is_measured_on_the_top_down_view():
+    _, masks, _ = top_down_scene()
+    pipeline, dish, true_volume = _two_view_pipeline(masks["top"])
+    estimate = pipeline.estimate(dish)
+    assert estimate.foods[0].volume_ml == pytest.approx(true_volume, rel=0.08)
+
+
+def test_side_views_are_measured_when_the_top_down_view_shows_no_food():
+    _, masks, _ = top_down_scene()
+    pipeline, dish, true_volume = _two_view_pipeline(
+        ViewMasks(foods={}, vessel=masks["top"].vessel)
+    )
+    estimate = pipeline.estimate(dish)
+    assert estimate.foods[0].volume_ml > 0
 
 
 def test_cache_skips_recognition_and_segmentation_on_the_second_run(tmp_path):

@@ -16,6 +16,7 @@ from weighealthy.domain import (
     DishEstimate,
     FoodLabel,
     Reconstruction,
+    ViewKind,
     ViewMasks,
 )
 from weighealthy.estimation.food_table import FoodTable
@@ -114,7 +115,13 @@ class Pipeline:
 
         reconstruction = self._reconstructor.reconstruct(dish.views)
         meters_per_unit = self._anchor.meters_per_unit(reconstruction, masks)
-        points = collect_points(reconstruction, masks, meters_per_unit, self._confidence_quantile)
+        points = collect_points(
+            reconstruction,
+            masks,
+            meters_per_unit,
+            self._confidence_quantile,
+            _measured_views(dish, masks),
+        )
         frame = fit_dish_frame(points.support, points.camera_centers)
         local_foods = {name: frame.to_local(found) for name, found in points.foods.items()}
         surface = settle_under_food(
@@ -136,3 +143,11 @@ class Pipeline:
             return self._direct.estimate_totals(dish.views)
         except RecognitionError:
             return None
+
+
+def _measured_views(dish: Dish, masks: dict[str, ViewMasks]) -> list[str] | None:
+    """Measure on the Top-down View when it shows food, otherwise on every View."""
+    top = [
+        view.id for view in dish.views if view.kind is ViewKind.TOP_DOWN and masks[view.id].foods
+    ]
+    return top or None

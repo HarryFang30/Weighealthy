@@ -1,9 +1,14 @@
-"""Gather labeled 3D points in meters from a Reconstruction and its masks."""
+"""Gather labeled 3D points in meters from a Reconstruction and its masks.
+
+Food and Vessel are measured on the Top-down View's points when the View Set has one. Side Views
+still shape the Reconstruction, but their own points widen and raise the food: once the scale is
+true, they made Food Volume about 1.5 times the depth sensor's. See docs/adr/0012.
+"""
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -29,12 +34,16 @@ def collect_points(
     masks: Mapping[str, ViewMasks],
     meters_per_unit: float,
     confidence_quantile: float = CONFIDENCE_QUANTILE,
+    measured_views: Collection[str] | None = None,
 ) -> DishPoints:
+    """Collect points from the Views named in measured_views, or from every View when None."""
     foods: dict[str, list[np.ndarray]] = defaultdict(list)
     vessel: list[np.ndarray] = []
     surroundings: list[np.ndarray] = []
 
     for view in reconstruction.views:
+        if measured_views is not None and view.view_id not in measured_views:
+            continue
         view_masks = masks[view.view_id]
         # Zero confidence marks a pixel with no reading, as from a depth sensor.
         reliable = (view.confidence >= np.quantile(view.confidence, confidence_quantile)) & (

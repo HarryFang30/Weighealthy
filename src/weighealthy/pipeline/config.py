@@ -46,10 +46,11 @@ class ReconstructorConfig(_Section):
 
 
 class ScaleConfig(_Section):
-    anchor: Literal["rig", "card", "metric"]
+    anchor: Literal["rig", "card", "metric", "camera_height"]
     meters_per_unit: float | None = None
     metric_correction: float = 1.0
     fallback_metric: bool = False
+    camera_height_m: float | None = None
 
 
 class EstimationConfig(_Section):

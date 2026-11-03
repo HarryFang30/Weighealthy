@@ -7,6 +7,7 @@ from weighealthy.experiments.calibration import (
     apply_calibration,
     fit_calibration,
     fit_effective_densities,
+    fit_scale_factor,
 )
 
 
@@ -171,3 +172,24 @@ def test_calibrations_from_before_fusion_still_load(tmp_path):
     path = tmp_path / "calibration.json"
     path.write_text('{"densities": {}, "mass_slope": 1.1, "mass_intercept": 5.0}')
     assert Calibration.load(path) == Calibration({}, mass_slope=1.1, mass_intercept=5.0)
+
+
+def test_scale_factor_keeps_densities_and_follows_most_dishes():
+    table = FoodTable.load()
+    density = table.record("rice").density_g_per_ml
+    labels, records = {}, []
+    for i, volume in enumerate([100.0, 200.0, 300.0, 400.0, 500.0]):
+        mass = volume * density
+        # Every Dish weighs half the measured mass, except one far off.
+        true_mass = mass * (3.0 if i == 2 else 0.5)
+        labels[f"d{i}"] = DishLabel(f"d{i}", true_mass * 1.3, true_mass, 0, 0, 0, ())
+        records.append(_record(f"d{i}", "rice", volume))
+
+    rescaled = fit_scale_factor(records, labels, Calibration({"tofu": 0.9}), table)
+
+    assert rescaled.densities == {"tofu": 0.9}
+    assert rescaled.mass_slope == pytest.approx(0.5)
+    assert rescaled.mass_intercept == 0.0
+    assert rescaled.energy_slope == pytest.approx(
+        0.5 * 1.3 / table.record("rice").energy_kcal_per_g
+    )

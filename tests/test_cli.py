@@ -2,11 +2,14 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 import typer
 from PIL import Image
 from typer.testing import CliRunner
 
+from sample_datasets import write_omnifood8k
 from weighealthy.cli import app
+from weighealthy.domain import DishEstimate, FoodEstimate, FoodLabel
 from weighealthy.experiments.calibration import Calibration
 from weighealthy.pipeline.build import build_anchor
 from weighealthy.scale import CardAnchor, FallbackAnchor, ScaleError
@@ -196,6 +199,111 @@ def test_evaluate_names_the_metrics_after_the_calibration(tmp_path):
 
     assert (run_dir / "metrics_calibration.json").exists()
     assert (run_dir / "metrics_calibration_measured.json").exists()
+
+
+def test_run_and_evaluate_an_omnifood8k_dish_list(tmp_path, monkeypatch):
+    class Rice:
+        def __init__(self) -> None:
+            self.seen = []
+
+        def estimate(self, dish):
+            self.seen.append((dish.id, len(dish.views)))
+            food = FoodEstimate(FoodLabel("rice", "rice"), 100.0, 150.0, 200.0, 0.0, 0.0, 0.0)
+            return DishEstimate(dish.id, (food,))
+
+    estimator = Rice()
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", lambda *args: estimator)
+    root = write_omnifood8k(tmp_path / "omnifood8k")
+    (tmp_path / "dishes.txt").write_text("omnifood8k_80\n")
+    run_dir = tmp_path / "run"
+    args = [
+        "run",
+        "--config",
+        str(CONFIGS / "omnifood8k_omega_fused.yaml"),
+        "--output",
+        str(run_dir),
+        "--omnifood8k",
+        str(root),
+        "--split",
+        "test",
+        "--dish-list",
+        str(tmp_path / "dishes.txt"),
+    ]
+    assert runner.invoke(app, args).exit_code == 0
+    assert estimator.seen == [("omnifood8k_80", 6)]
+
+    result = runner.invoke(app, ["evaluate", "--run-dir", str(run_dir), "--omnifood8k", str(root)])
+
+    assert result.exit_code == 0, result.output
+    metrics = json.loads((run_dir / "metrics.json").read_text())
+    assert metrics["mass_g_mae"] == pytest.approx(173.5 - 150.0)
+    # Rice is 30 g over its 120 g, and the grapes were not named.
+    assert metrics["food_error_g"] == pytest.approx(30.0 + 53.5)
+
+
+def test_fit_factor_on_some_dishes_and_score_the_others(tmp_path):
+    from weighealthy.estimation.food_table import FoodTable
+
+    root = write_omnifood8k(tmp_path / "omnifood8k")
+    density = FoodTable.load().record("rice").density_g_per_ml
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    # Each measured volume gives twice the weighed mass.
+    lines = [
+        {
+            "dish_id": dish_id,
+            "failed": False,
+            "foods": [
+                {
+                    "label": {"name": "rice", "vocabulary_entry": "rice"},
+                    "volume_ml": 2 * mass / density,
+                }
+            ],
+            "direct": None,
+        }
+        for dish_id, mass in [
+            ("omnifood8k_2", 106.8),
+            ("omnifood8k_9", 50.0),
+            ("omnifood8k_80", 173.5),
+        ]
+    ]
+    (run_dir / "predictions.shard0.jsonl").write_text("\n".join(map(json.dumps, lines)) + "\n")
+    Calibration({}).save(tmp_path / "literature.json")
+    (tmp_path / "fit.txt").write_text("omnifood8k_2\nomnifood8k_9\n")
+    (tmp_path / "score.txt").write_text("omnifood8k_80\n")
+    common = ["--run-dir", str(run_dir), "--omnifood8k", str(root)]
+
+    fitted = runner.invoke(
+        app,
+        [
+            "fit-factor",
+            *common,
+            "--calibration",
+            str(tmp_path / "literature.json"),
+            "--dish-list",
+            str(tmp_path / "fit.txt"),
+            "--output",
+            str(tmp_path / "factor.json"),
+        ],
+    )
+    assert fitted.exit_code == 0, fitted.output
+    assert Calibration.load(tmp_path / "factor.json").mass_slope == pytest.approx(0.5)
+
+    scored = runner.invoke(
+        app,
+        [
+            "evaluate",
+            *common,
+            "--calibration",
+            str(tmp_path / "factor.json"),
+            "--dish-list",
+            str(tmp_path / "score.txt"),
+        ],
+    )
+    assert scored.exit_code == 0, scored.output
+    metrics = json.loads((run_dir / "metrics_factor_score.json").read_text())
+    assert metrics["dishes"] == 1
+    assert metrics["mass_g_mae"] == pytest.approx(0.0, abs=1e-6)
 
 
 def test_compare_prefers_the_better_run(tmp_path):

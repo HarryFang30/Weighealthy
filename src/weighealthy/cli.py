@@ -18,6 +18,10 @@ app.add_typer(benchmark_app, name="benchmark")
 app.add_typer(baseline_app, name="baseline")
 
 DataRoot = Annotated[Path, typer.Option(envvar="WEIGHEALTHY_DATA", help="Nutrition5k directory.")]
+OmniFood8KRoot = Annotated[
+    Path | None,
+    typer.Option(help="Use OmniFood8K from this folder, which holds 8036/; splits: train, test."),
+]
 ConfigPath = Annotated[Path, typer.Option(help="Pipeline configuration YAML.")]
 RunDir = Annotated[Path, typer.Option(help="Directory holding a run's predictions.")]
 FallbackMetric = Annotated[
@@ -147,6 +151,10 @@ def run(
     root: DataRoot = None,
     split: Annotated[str, typer.Option(help="fit, val or test.")] = "val",
     captures: Annotated[Path | None, typer.Option(help="Use this captures directory.")] = None,
+    omnifood8k: OmniFood8KRoot = None,
+    dish_list: Annotated[
+        Path | None, typer.Option(help="File of Dish IDs to run instead of the whole split.")
+    ] = None,
     shard_index: int = 0,
     shard_count: int = 1,
     limit: int | None = None,
@@ -173,6 +181,8 @@ def run(
         shard_count,
         limit,
         views_root,
+        omnifood8k,
+        dish_list,
     )
 
 
@@ -184,11 +194,15 @@ def calibrate(
     fusion: Annotated[
         bool, typer.Option(help="Fuse the measured totals with the run's Direct Estimates.")
     ] = True,
+    densities_only: Annotated[
+        bool,
+        typer.Option(help="Keep only Effective Density, for Dishes from another capture setup."),
+    ] = False,
 ) -> None:
     """Fit Effective Density and the Dish-level correction from a run on the fit split."""
     from weighealthy.data.nutrition5k import Nutrition5k
     from weighealthy.estimation.food_table import FoodTable
-    from weighealthy.experiments.calibration import fit_calibration
+    from weighealthy.experiments.calibration import Calibration, fit_calibration
     from weighealthy.experiments.runner import load_records
 
     try:
@@ -198,6 +212,8 @@ def calibrate(
     except ValueError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
+    if densities_only:
+        calibration = Calibration(calibration.densities)
     calibration.save(output)
     typer.echo(f"Measured density for {len(calibration.densities)} Vocabulary entries.")
     if calibration.fused_mass is not None:
@@ -209,36 +225,77 @@ def evaluate(
     run_dir: RunDir,
     root: DataRoot = None,
     captures: Annotated[Path | None, typer.Option(help="Score against labels.csv here.")] = None,
+    omnifood8k: OmniFood8KRoot = None,
     calibration: Annotated[Path | None, typer.Option(help="Apply this calibration.")] = None,
+    dish_list: Annotated[
+        Path | None, typer.Option(help="Score only the Dishes listed in this file.")
+    ] = None,
 ) -> None:
     """Score one run and write metrics.json next to its predictions.
 
-    With a calibration the file is named after it, so one run can be scored with several.
-    Nutrition5k runs are also scored per food, against each Dish's Ingredients.
+    With a calibration or a Dish list the file is named after them, so one run can be scored in
+    several ways. Nutrition5k and OmniFood8K runs are also scored per food, against each Dish's
+    labeled parts.
     """
     from weighealthy.evaluation.metrics import error_metrics, food_metrics, metrics_table
     from weighealthy.experiments.runner import totals_frame
 
     records = _load_run(run_dir, calibration)
+    if dish_list is not None:
+        listed = set(dish_list.read_text().split())
+        records = [record for record in records if record["dish_id"] in listed]
     predicted = totals_frame(records)
-    metrics = error_metrics(predicted, _truth(root, captures, predicted.index))
+    metrics = error_metrics(predicted, _truth(root, captures, predicted.index, omnifood8k))
     if captures is None:
-        from weighealthy.data.nutrition5k import Nutrition5k
         from weighealthy.estimation.food_table import FoodTable
 
         table = FoodTable.load()
         groups = {name: table.record(name).group for name in table.names}
-        metrics |= food_metrics(records, Nutrition5k(root).labels(), groups)
-    name = f"metrics_{calibration.stem}.json" if calibration else "metrics.json"
-    (run_dir / name).write_text(json.dumps(metrics, indent=2))
+        metrics |= food_metrics(records, _dataset_labels(root, omnifood8k), groups)
+    parts = ["metrics", *(path.stem for path in (calibration, dish_list) if path is not None)]
+    (run_dir / f"{'_'.join(parts)}.json").write_text(json.dumps(metrics, indent=2))
     typer.echo(metrics_table({run_dir.name: metrics}))
+
+
+@app.command("fit-factor")
+def fit_factor(
+    run_dir: RunDir,
+    calibration: Annotated[Path, typer.Option(help="Calibration whose densities to keep.")],
+    dish_list: Annotated[Path, typer.Option(help="File of the Dish IDs to fit on.")],
+    output: Annotated[Path, typer.Option(help="Where to write the rescaled calibration.")],
+    root: DataRoot = None,
+    omnifood8k: OmniFood8KRoot = None,
+) -> None:
+    """Fit one factor each for mass and energy on a few Dishes from another capture setup."""
+    from weighealthy.estimation.food_table import FoodTable
+    from weighealthy.experiments.calibration import Calibration, fit_scale_factor
+    from weighealthy.experiments.runner import load_records
+
+    listed = set(dish_list.read_text().split())
+    records = [record for record in load_records(run_dir) if record["dish_id"] in listed]
+    try:
+        rescaled = fit_scale_factor(
+            records,
+            _dataset_labels(root, omnifood8k),
+            Calibration.load(calibration),
+            FoodTable.load(),
+        )
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    rescaled.save(output)
+    typer.echo(
+        f"Factors on {len(records)} Dishes: mass {rescaled.mass_slope:.3f}, "
+        f"energy {rescaled.energy_slope:.3f}."
+    )
 
 
 @app.command("compare")
 def compare(
     run_a: RunDir,
     run_b: RunDir,
-    root: DataRoot,
+    root: DataRoot = None,
+    omnifood8k: OmniFood8KRoot = None,
     field: str = "mass_g",
     calibration_a: Annotated[Path | None, typer.Option(help="Apply this calibration to A.")] = None,
     calibration_b: Annotated[Path | None, typer.Option(help="Apply this calibration to B.")] = None,
@@ -249,7 +306,7 @@ def compare(
 
     frame_a = totals_frame(_load_run(run_a, calibration_a))
     frame_b = totals_frame(_load_run(run_b, calibration_b))
-    truth = _truth(root, None, frame_a.index.intersection(frame_b.index))
+    truth = _truth(root, None, frame_a.index.intersection(frame_b.index), omnifood8k)
     result = paired_difference(frame_a, frame_b, truth, field)
     typer.echo(
         f"{field}: {run_a.name} minus {run_b.name} = {result['difference']:.2f} "
@@ -354,20 +411,37 @@ def _run_estimator(
     shard_count: int,
     limit: int | None,
     views_root: Path | None,
+    omnifood8k: Path | None = None,
+    dish_list: Path | None = None,
 ) -> None:
     from weighealthy.experiments.runner import run_estimator, shard
 
     dish_ids, make_dish = _dish_source(
-        config, root, split, captures, views_root or output / "views"
+        config, root, split, captures, views_root or output / "views", omnifood8k
     )
+    if dish_list is not None:
+        dish_ids = dish_list.read_text().split()
     selected = shard(dish_ids[:limit], shard_index, shard_count)
     run_estimator(estimator, selected, make_dish, output / f"predictions.shard{shard_index}.jsonl")
 
 
-def _dish_source(config, root: Path | None, split: str, captures: Path | None, views_root: Path):
+def _dish_source(
+    config,
+    root: Path | None,
+    split: str,
+    captures: Path | None,
+    views_root: Path,
+    omnifood8k: Path | None = None,
+):
     from weighealthy.data.captures import load_capture
     from weighealthy.data.nutrition5k import Nutrition5k, ViewSetSpec
     from weighealthy.experiments.splits import Split, split_dishes
+
+    if omnifood8k is not None:
+        from weighealthy.data.omnifood8k import OmniFood8K
+
+        dataset = OmniFood8K(omnifood8k)
+        return dataset.split(split), dataset.dish
 
     if captures is not None:
         dish_ids = sorted(path.name for path in captures.iterdir() if path.is_dir())
@@ -402,11 +476,10 @@ def _load_run(run_dir: Path, calibration: Path | None) -> list[dict]:
     return apply_calibration(records, Calibration.load(calibration), FoodTable.load())
 
 
-def _truth(root: Path | None, captures: Path | None, dish_ids):
+def _truth(root: Path | None, captures: Path | None, dish_ids, omnifood8k: Path | None = None):
     import pandas as pd
 
     from weighealthy.data.captures import load_capture_labels
-    from weighealthy.data.nutrition5k import Nutrition5k
     from weighealthy.evaluation.metrics import truth_frame
 
     if captures is not None:
@@ -416,7 +489,18 @@ def _truth(root: Path | None, captures: Path | None, dish_ids):
             for dish_id in dish_ids
         }
         return pd.DataFrame.from_dict(rows, orient="index")
-    return truth_frame(Nutrition5k(root).labels(), dish_ids)
+    return truth_frame(_dataset_labels(root, omnifood8k), dish_ids)
+
+
+def _dataset_labels(root: Path | None, omnifood8k: Path | None):
+    """Labels with weighed parts per Dish: Ingredients for Nutrition5k, dishes for OmniFood8K."""
+    if omnifood8k is not None:
+        from weighealthy.data.omnifood8k import OmniFood8K
+
+        return OmniFood8K(omnifood8k).labels()
+    from weighealthy.data.nutrition5k import Nutrition5k
+
+    return Nutrition5k(root).labels()
 
 
 if __name__ == "__main__":

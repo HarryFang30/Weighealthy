@@ -73,6 +73,22 @@ Paired bootstrap comparisons, from `weighealthy compare`:
 
 Validation chose VGGT-Omega for nine photos: with calibration, its mass error was 67.5 g, against 83.9 g for VGGT-1B with the same photos and 85.5 g for VGGT-1B with the Top-down View alone. See [ADR 0001](docs/adr/0001-select-reconstruction-models-by-benchmark.md). The hand-run Claude and ChatGPT baselines use 50 of the test Dishes; see [Baselines](#baselines).
 
+### Transfer to OmniFood8K
+
+[OmniFood8K](https://yudongjian.github.io/OmniFood8K-food/) photographs Chinese dishes on one plate with six cameras above the table and weighs each dish. The pipeline runs on it as it comes from Nutrition5k, with densities fitted on the depth sensor's volumes. These are 400 samples of its training split (`configs/omnifood8k_validation.txt`), with mean true values of 190 g and 304 kcal. Its test split has not been run.
+
+| Method | Fitted on OmniFood8K | Mass | Energy |
+|---|---|---|---|
+| Pipeline, measured totals | nothing | 238.9 g (125.6%) | 280.4 kcal (92.3%) |
+| Pipeline fused with the Direct Estimate, Nutrition5k weights | nothing | 118.3 g (62.2%) | 145.2 kcal (47.8%) |
+| Qwen3.5-4B Direct Estimate | nothing | 88.9 g (46.8%) | 127.2 kcal (41.9%) |
+| Pipeline, measured totals | one factor per total | **35.8 g (18.8%)** | 181.8 kcal (59.8%) |
+| Qwen3.5-4B Direct Estimate | one factor per total | 62.4 g (32.8%) | **127.2 kcal (41.8%)** |
+
+With nothing fitted, the scale comes from the cameras' quoted height of 50 cm and VGGT-Omega's focal length, and the measured mass is 2.2 times the true mass for the median plate. OmniFood8K shows nothing of known size, which is why real captures need an MCard. One factor per total, fitted on 100 other samples (`configs/omnifood8k_calibration.txt`) as a Rig constant would be, fixes the scale. The measured mass is then 26.6 g closer than the Direct Estimate given the same treatment (95% CI 19.2 to 33.7), and 7.1 g closer than a learned head trained on Nutrition5k (2.1 to 12.3); see [ADR 0009](docs/adr/0009-fix-a-new-setups-scale-with-one-factor.md).
+
+Energy does not carry over: these dishes hold 1.70 kcal/g at the median, against 0.99 kcal/g from the Food Table, whose Nutrition5k ingredients leave out the oil of Chinese cooking.
+
 ### Context and remaining errors
 
 The Nutrition5k paper trains networks on its own training Dishes. From the overhead RGB image it reports 40.4 g (18.8%) and 70.6 kcal (26.1%), and 29.4 g (13.7%) and 41.3 kcal (16.5%) when it also reads the depth sensor. This pipeline fits only the calibration on Nutrition5k.
@@ -86,6 +102,8 @@ In the training Dishes with the largest errors, three causes stood out:
 - Recognition sometimes names a food wrongly.
 
 Since v0.2.0 the Support Surface rests on the floor beside the food, where a raised rim had held it about a centimeter too high, and no longer sinks below the lowest point seen in a bowl; see [ADR 0008](docs/adr/0008-rest-the-support-on-the-floor-beside-the-food.md). On the validation split this lowers VGGT-Omega's measured-only mass error from 65.5 to 59.2 g (paired difference -6.4 g, 95% CI -10.4 to -2.4), while the Fused Estimate barely changes, at 49.6 against 50.3 g. The test split has not been scored with this change.
+
+Splitting a stacked column between the foods in it was also tried, and it did not help. On Nutrition5k most apparent layers are mixed foods that segmentation splits into patches, so each column still goes to the food on top; see [ADR 0010](docs/adr/0010-keep-whole-columns-for-the-food-on-top.md).
 
 ## Setup
 
@@ -127,6 +145,8 @@ Gated models need `hf auth login` first. Where Hugging Face is unreachable, set 
 export WEIGHEALTHY_DATA=/workspace/datasets/nutrition5k
 weighealthy data download --split depth_test_ids --split depth_train_ids
 ```
+
+[OmniFood8K](https://yudongjian.github.io/OmniFood8K-food/) is one 2.7 GB zip on Google Drive, linked from its project page, under CC BY-NC 4.0. Unpack it anywhere; commands take the folder that holds `8036/`.
 
 ## Usage
 
@@ -192,6 +212,24 @@ Runs resume where they stopped. Recognition, segmentation and Direct Estimates a
 
 Metrics follow Nutrition5k's `compute_eval_statistics.py`: MAE and MAE as a percentage of the mean ground truth. A Dish that fails counts as an Estimate of zero and is reported in the failure rate. Pass `--calibration` to `evaluate` to score the Calibrated Estimate. A calibration fitted on a run with Direct Estimates gives the Fused Estimate.
 
+### Transfer to OmniFood8K
+
+Nothing is fitted on OmniFood8K except the one-factor step. Densities come from the depth sensor's Nutrition5k run, which [ADR 0007](docs/adr/0007-work-on-the-volume-model-not-the-reconstruction.md) shows how to make.
+
+```bash
+export OMNIFOOD8K=/workspace/datasets/omnifood8k/0-OminiFood8k
+weighealthy calibrate --run-dir runs/nutrition5k/sensor_depth_fit --densities-only \
+    --output runs/nutrition5k/sensor_depth_fit/physical_densities.json
+cat configs/omnifood8k_calibration.txt configs/omnifood8k_validation.txt > runs/omnifood8k_train500.txt
+weighealthy run --config configs/omnifood8k_omega_fused.yaml --omnifood8k $OMNIFOOD8K --split train \
+    --dish-list runs/omnifood8k_train500.txt --output runs/omnifood8k --cache runs/omnifood8k_cache
+weighealthy fit-factor --run-dir runs/omnifood8k --omnifood8k $OMNIFOOD8K \
+    --calibration runs/nutrition5k/sensor_depth_fit/physical_densities.json \
+    --dish-list configs/omnifood8k_calibration.txt --output runs/omnifood8k/physical_factor.json
+weighealthy evaluate --run-dir runs/omnifood8k --omnifood8k $OMNIFOOD8K \
+    --calibration runs/omnifood8k/physical_factor.json --dish-list configs/omnifood8k_validation.txt
+```
+
 ### Baselines
 
 Claude and ChatGPT are run by hand. Export a fixed sample of test Dishes, paste each Dish's images and `prompt.txt` into a chat, and record the answers in `results.csv`:
@@ -220,7 +258,7 @@ Each module sits behind a small interface, so models can be swapped through conf
 | Module | Responsibility |
 |---|---|
 | [`domain.py`](src/weighealthy/domain.py) | Core types shared by every stage |
-| [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; self-captured Dishes; Scan Chains |
+| [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; OmniFood8K plates; self-captured Dishes; Scan Chains |
 | [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching |
 | [`segmentation/`](src/weighealthy/segmentation) | `Segmenter` interface, SAM 3 model, Food Mask merging |
 | [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, the depth sensor for diagnosis, image preparation, camera geometry |

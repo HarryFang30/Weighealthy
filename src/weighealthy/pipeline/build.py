@@ -9,10 +9,21 @@ from weighealthy.pipeline.cache import NoCache, StageCache
 from weighealthy.pipeline.config import PipelineConfig, ScaleConfig
 from weighealthy.pipeline.pipeline import Pipeline
 from weighealthy.reconstruction.focal import KnownFocalLength
-from weighealthy.scale import CardAnchor, FallbackAnchor, ModelMetricAnchor, RigAnchor, ScaleAnchor
+from weighealthy.scale import (
+    CameraHeightAnchor,
+    CardAnchor,
+    FallbackAnchor,
+    ModelMetricAnchor,
+    RigAnchor,
+    ScaleAnchor,
+)
 
 
 def build_anchor(config: ScaleConfig) -> ScaleAnchor:
+    if config.anchor == "camera_height":
+        if config.camera_height_m is None:
+            raise ValueError("The camera_height anchor needs camera_height_m.")
+        return CameraHeightAnchor(config.camera_height_m)
     if config.anchor == "card":
         if config.fallback_metric:
             return FallbackAnchor(CardAnchor(), ModelMetricAnchor(config.metric_correction))

@@ -152,7 +152,7 @@ weighealthy data download --split depth_test_ids --split depth_train_ids
 
 ### Estimate your own Dish
 
-Photograph the Dish with an MCard lying flat beside the Vessel:
+Photograph the Dish with an MCard lying flat beside the Vessel, as [docs/capture.md](docs/capture.md) describes:
 
 ```
 captures/lunch/top.jpg           Top-down View
@@ -163,7 +163,9 @@ captures/lunch/views/*.jpg       Side Views
 weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch
 ```
 
-This writes `breakdown.png` and `estimate.json`. Use `configs/capture_mcard_single.yaml` to estimate from `top.jpg` alone. With true-size cards pasted onto Nutrition5k photos, the card scale came out about 10% larger than the depth sensor's for the median Dish; photos of real cards have not been tested yet. The command stops with an error if it cannot measure the card. `--fallback-metric` uses a metric model's own scale instead, which is rough at this distance; see [the benchmark record](docs/adr/0001-select-reconstruction-models-by-benchmark.md).
+This writes `breakdown.png` and `estimate.json`. Use `configs/capture_mcard_single.yaml` to estimate from `top.jpg` alone. The command stops with an error if it cannot measure the card. `--fallback-metric` uses a metric model's own scale instead, which is rough at this distance; see [the benchmark record](docs/adr/0001-select-reconstruction-models-by-benchmark.md).
+
+With true-size cards pasted onto 95 Nutrition5k validation photos, the card gives VGGT-Omega's scale within 0.7% for the median Dish. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the depth sensor: 26.4 g against 29.0 g of mass error, with sensor-fitted densities and nothing fitted to the model. The pipeline still measures from every View's points, which reads 1.6 times too much Food Volume, so `capture_mcard.yaml` over-estimates until the volume model changes. `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's EXIF focal length, since VGGT-1B draws food too tall. See [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md). Photos of real cards have not been tested yet.
 
 To score many Dishes, add `captures/labels.csv` with the columns `dish_id,mass_g,energy_kcal`, weighing each Dish on a kitchen scale:
 
@@ -258,11 +260,11 @@ Each module sits behind a small interface, so models can be swapped through conf
 | Module | Responsibility |
 |---|---|
 | [`domain.py`](src/weighealthy/domain.py) | Core types shared by every stage |
-| [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; OmniFood8K plates; self-captured Dishes; Scan Chains |
+| [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; OmniFood8K plates; self-captured Dishes with their EXIF focal length; Scan Chains |
 | [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching |
 | [`segmentation/`](src/weighealthy/segmentation) | `Segmenter` interface, SAM 3 model, Food Mask merging |
-| [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, the depth sensor for diagnosis, image preparation, camera geometry |
-| [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard, Rig, model-metric and fallback anchors |
+| [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, the depth sensor for diagnosis, image preparation, camera geometry, focal length correction |
+| [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard (measured by its corners), Rig, camera-height, model-metric and fallback anchors |
 | [`estimation/`](src/weighealthy/estimation) | Labeled points, Support Surface, Food Volume, Food Table, nutrition |
 | [`pipeline/`](src/weighealthy/pipeline) | Configuration, stage orchestration, stage cache |
 | [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark |

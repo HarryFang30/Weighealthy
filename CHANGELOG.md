@@ -13,11 +13,16 @@ All notable changes to this project are documented here. The format follows
 - OmniFood8K: a reader for its plates and weighed dishes, a camera-height Scale Anchor, `--omnifood8k` for `run`, `evaluate` and `compare`, and `configs/omnifood8k_omega_fused.yaml`.
 - `run --dish-list` and `evaluate --dish-list` work on a fixed subset. `calibrate --densities-only` keeps Effective Density alone, and `fit-factor` fits one factor per total for another capture setup.
 - Results: transfer to 400 OmniFood8K training samples. With one factor per total, the measured mass error is 35.8 g (18.8%), the lowest of the methods compared. With nothing fitted, the quoted camera height leaves the mass 2.2 times too high; see [ADR 0009](docs/adr/0009-fix-a-new-setups-scale-with-one-factor.md).
+- Reconstruction: a View can state its focal length. Nutrition5k's Top-down View states the overhead camera's, and a capture reads the photo's EXIF 35 mm equivalent. With `reconstructor.known_focal_length`, the Reconstruction is stretched to match it, because the models read the focal length too long and an MCard then leaves food too tall; see [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md).
+- Docs: [docs/capture.md](docs/capture.md) explains how to photograph a Dish with an MCard.
+- `scripts/mcard_paste_check.py` pastes true-size cards onto Nutrition5k's Top-down View to check the card scale and the focal length correction against the depth sensor. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the sensor, while the pipeline's every-View points read 1.6 times too much Food Volume.
 
 ### Changed
 
 - Calibration recomputes Food Item masses with Effective Density, not only the Dish totals.
 - Points with zero confidence, which mark missing sensor readings, are no longer collected.
+- MCard: the card is measured from sub-pixel corners cast onto its plane instead of the spread of its points, and a card cut off by the frame is rejected. Segmentation keeps the strongest card detection above a score of 0.1, since a capture holds one card.
+- `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's focal length, which lowers its mass error on pasted cards by 14.0 g. `capture_mcard.yaml` leaves VGGT-Omega's alone, whose long focal length is a wrong distance with the shape intact.
 - Support Surface: a flat support drops below a raised rim to the floor seen within 2 cm of the food, and a curved one stops at the lowest point seen instead of continuing below it. On the validation split, VGGT-Omega's measured-only mass error falls from 65.5 to 59.2 g; see [ADR 0008](docs/adr/0008-rest-the-support-on-the-floor-beside-the-food.md).
 
 ## [0.2.0] - 2026-11-02

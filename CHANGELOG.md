@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 
 - Diagnosis: `configs/sensor_depth.yaml` runs the pipeline on Nutrition5k's overhead depth sensor instead of a reconstruction model. With nine Views, VGGT-Omega already matches the sensor on calibrated mass, so the reconstruction models stay as they are; see [ADR 0007](docs/adr/0007-work-on-the-volume-model-not-the-reconstruction.md).
 - Evaluation: on Nutrition5k, `evaluate` also scores each Food Item against the Dish's Ingredients, and reports the group split, the share of mass placed in the wrong food group.
+- OmniFood8K: a reader for its plates and weighed dishes, a camera-height Scale Anchor, `--omnifood8k` for `run`, `evaluate` and `compare`, and `configs/omnifood8k_omega_fused.yaml`.
+- `run --dish-list` and `evaluate --dish-list` work on a fixed subset. `calibrate --densities-only` keeps Effective Density alone, and `fit-factor` fits one factor per total for another capture setup.
+- Results: transfer to 400 OmniFood8K training samples. With one factor per total, the measured mass error is 35.8 g (18.8%), the lowest of the methods compared. With nothing fitted, the quoted camera height leaves the mass 2.2 times too high; see [ADR 0009](docs/adr/0009-fix-a-new-setups-scale-with-one-factor.md).
 
 ### Changed
 

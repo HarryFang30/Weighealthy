@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows
 - Calibration recomputes Food Item masses with Effective Density, not only the Dish totals.
 - Points with zero confidence, which mark missing sensor readings, are no longer collected.
 - Support Surface: a flat support drops below a raised rim to the floor seen within 2 cm of the food, and a curved one stops at the lowest point seen instead of continuing below it. On the validation split, VGGT-Omega's measured-only mass error falls from 65.5 to 59.2 g; see [ADR 0008](docs/adr/0008-rest-the-support-on-the-floor-beside-the-food.md).
+- Food and Vessel are measured on the Top-down View's points when it shows food; side Views still shape the Reconstruction. With a true scale, nine-View Food Volume fell from 1.46 to 0.97 times the depth sensor's on the validation split; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md).
 
 ## [0.2.0] - 2026-11-02
 

@@ -27,7 +27,7 @@ flowchart LR
 2. **Segmentation** finds all food in every View with the prompt "food", divides it among the names from Recognition, and finds the Vessel and, for self-captured Dishes, the MCard.
 3. **Reconstruction** recovers camera poses and depth from the View Set.
 4. **Scale** converts the Reconstruction to meters using a Scale Anchor.
-5. **Estimation** integrates each Food Item's height above the Support Surface into a volume, then applies density and energy per gram from the Food Table. On Nutrition5k, a calibration fitted on training Dishes then corrects densities and Dish totals.
+5. **Estimation** integrates each Food Item's height above the Support Surface into a volume, measured on the Top-down View's points while the other Views help reconstruct the scene. It then applies density and energy per gram from the Food Table. On Nutrition5k, a calibration fitted on training Dishes then corrects densities and Dish totals.
 6. **Fusion** asks Qwen3.5-4B for the Dish totals from the Top-down View, the Direct Estimate, and weighs them against the measured totals. The weights are fitted on the same training Dishes, so fusion is used on Nutrition5k only.
 
 The terms above are defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are recorded in [docs/adr](docs/adr).
@@ -104,6 +104,8 @@ In the training Dishes with the largest errors, three causes stood out:
 Since v0.2.0 the Support Surface rests on the floor beside the food, where a raised rim had held it about a centimeter too high, and no longer sinks below the lowest point seen in a bowl; see [ADR 0008](docs/adr/0008-rest-the-support-on-the-floor-beside-the-food.md). On the validation split this lowers VGGT-Omega's measured-only mass error from 65.5 to 59.2 g (paired difference -6.4 g, 95% CI -10.4 to -2.4), while the Fused Estimate barely changes, at 49.6 against 50.3 g. The test split has not been scored with this change.
 
 Splitting a stacked column between the foods in it was also tried, and it did not help. On Nutrition5k most apparent layers are mixed foods that segmentation splits into patches, so each column still goes to the food on top; see [ADR 0010](docs/adr/0010-keep-whole-columns-for-the-food-on-top.md).
+
+Food is measured on the Top-down View's points, because side Views' points widen and raise it once the scale is true. With a perfect card, a lateral scale fitted per Dish to the depth sensor, nine-View Food Volume was 1.46 times the sensor's on the validation split and the Top-down View's 0.97. With densities fitted on sensor volumes and nothing else fitted, the mass error fell from 93.1 to 50.0 g; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md). The Rig scale had hidden this: it aligns depth, and VGGT-Omega places the scene about 10% too far for its size, so the Rig scale shrank each Dish by about as much as side Views widened it. With the Rig scale and calibration, Nutrition5k results barely change: 57.3 against 59.2 g for the measured totals, and 49.1 against 49.6 g for the Fused Estimate. The test split has not been scored with this change.
 
 ## Setup
 

@@ -25,6 +25,8 @@ class View:
     id: str
     path: Path
     kind: ViewKind
+    # In pixels of the stored image, when the camera's calibration or the photo's EXIF states it.
+    focal_length_px: float | None = None
 
 
 @dataclass(frozen=True)

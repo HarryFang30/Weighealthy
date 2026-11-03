@@ -5,17 +5,24 @@ Layout:
     captures/labels.csv              dish_id,mass_g,energy_kcal (energy_kcal may be empty)
     captures/<dish_id>/top.jpg       Top-down View
     captures/<dish_id>/views/*.jpg   Side Views
+
+Each View takes its focal length from the photo's EXIF when the camera wrote one.
 """
 
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass
 from pathlib import Path
+
+from PIL import ExifTags, Image
 
 from weighealthy.domain import Dish, View, ViewKind
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+# A 35 mm equivalent focal length is stated for the 43.3 mm diagonal of a 36 by 24 mm frame.
+FULL_FRAME_DIAGONAL_MM = math.hypot(36.0, 24.0)
 
 
 @dataclass(frozen=True)
@@ -30,14 +37,40 @@ def load_capture(dish_dir: Path, include_top_down: bool = True, include_side: bo
     views: list[View] = []
     top = dish_dir / "top.jpg"
     if include_top_down and top.exists():
-        views.append(View(id="top", path=top, kind=ViewKind.TOP_DOWN))
+        views.append(
+            View(
+                id="top",
+                path=top,
+                kind=ViewKind.TOP_DOWN,
+                focal_length_px=exif_focal_length_px(top),
+            )
+        )
     if include_side:
         views.extend(
-            View(id=path.stem, path=path, kind=ViewKind.SIDE)
+            View(
+                id=path.stem,
+                path=path,
+                kind=ViewKind.SIDE,
+                focal_length_px=exif_focal_length_px(path),
+            )
             for path in sorted((dish_dir / "views").glob("*"))
             if path.suffix.lower() in IMAGE_SUFFIXES
         )
     return Dish(id=dish_dir.name, views=tuple(views))
+
+
+def exif_focal_length_px(path: Path) -> float | None:
+    """Return a photo's focal length in pixels from its EXIF 35 mm equivalent, or None."""
+    try:
+        with Image.open(path) as image:
+            exif = image.getexif().get_ifd(ExifTags.IFD.Exif)
+            equivalent_mm = exif.get(ExifTags.Base.FocalLengthIn35mmFilm)
+            diagonal_px = math.hypot(*image.size)
+    except OSError:
+        return None
+    if not equivalent_mm:
+        return None
+    return float(equivalent_mm) * diagonal_px / FULL_FRAME_DIAGONAL_MM
 
 
 def load_capture_labels(captures_dir: Path) -> dict[str, CaptureLabel]:

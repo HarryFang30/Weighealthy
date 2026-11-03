@@ -11,6 +11,9 @@ segmenter:
 reconstructor:
   name: vggt_omega
   model: ${WEIGHEALTHY_MODELS}/VGGT-Omega/vggt_omega_1b_512.pt
+  # VGGT-Omega misreads the focal length by placing the scene too far, with its shape intact, so
+  # the card alone fixes widths and heights and the focal length correction stays off; see
+  # docs/adr/0011.
 scale:
   anchor: card
 estimation:

@@ -145,12 +145,15 @@ def test_card_anchor_recovers_the_scale():
     assert CardAnchor().meters_per_unit(reconstruction, masks) == pytest.approx(0.4, rel=0.02)
 
 
-def test_card_anchor_rejects_a_wrong_shape_and_a_missing_card():
+def test_card_anchor_rejects_a_wrong_shape_a_cut_off_card_and_a_missing_card():
     reconstruction, masks = _card_scene(units_per_meter=1.0)
     square = np.zeros((300, 400), dtype=bool)
     square[100:200, 100:200] = True
     with pytest.raises(ScaleError):
         CardAnchor().meters_per_unit(reconstruction, {"top": ViewMasks(foods={}, card=square)})
+    at_the_edge = np.roll(masks["top"].card, -100, axis=1)
+    with pytest.raises(ScaleError):
+        CardAnchor().meters_per_unit(reconstruction, {"top": ViewMasks(foods={}, card=at_the_edge)})
     with pytest.raises(ScaleError):
         CardAnchor().meters_per_unit(reconstruction, {"top": ViewMasks(foods={})})
 

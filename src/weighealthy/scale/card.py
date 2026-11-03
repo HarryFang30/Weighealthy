@@ -63,6 +63,9 @@ def card_sides(card: np.ndarray, view: ReconstructedView) -> tuple[float, float]
     corners = card_corners(card)
     if corners is None or region.sum() < MIN_CARD_PIXELS:
         return None
+    x0, y0, x1, y1 = view.crop_box
+    if not ((corners >= (x0, y0)) & (corners <= (x1, y1))).all():
+        return None
     normal, offset = _fit_plane(view.points[region])
     center = view.world_from_camera[:3, 3]
     placed = []
@@ -82,8 +85,10 @@ def card_corners(card: np.ndarray) -> np.ndarray | None:
     """Return the four corners of a card mask in order around it, or None if it is no quadrilateral.
 
     Coordinates are continuous image coordinates, in which pixel (x, y) covers [x, x + 1] by
-    [y, y + 1].
+    [y, y + 1]. A card touching the image's border may be cut off, so it gives None.
     """
+    if card[0].any() or card[-1].any() or card[:, 0].any() or card[:, -1].any():
+        return None
     contours, _ = cv2.findContours(card.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not contours:
         return None

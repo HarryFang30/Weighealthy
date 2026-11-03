@@ -87,6 +87,8 @@ In the training Dishes with the largest errors, three causes stood out:
 
 Since v0.2.0 the Support Surface rests on the floor beside the food, where a raised rim had held it about a centimeter too high, and no longer sinks below the lowest point seen in a bowl; see [ADR 0008](docs/adr/0008-rest-the-support-on-the-floor-beside-the-food.md). On the validation split this lowers VGGT-Omega's measured-only mass error from 65.5 to 59.2 g (paired difference -6.4 g, 95% CI -10.4 to -2.4), while the Fused Estimate barely changes, at 49.6 against 50.3 g. The test split has not been scored with this change.
 
+Splitting a stacked column between the foods in it was also tried, and it did not help. On Nutrition5k most apparent layers are mixed foods that segmentation splits into patches, so each column still goes to the food on top; see [ADR 0010](docs/adr/0010-keep-whole-columns-for-the-food-on-top.md).
+
 ## Setup
 
 Inference needs Python 3.12 and a CUDA 12.8 GPU. Unit tests need neither.

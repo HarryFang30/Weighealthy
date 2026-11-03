@@ -146,6 +146,46 @@ def apply_calibration(
     return results
 
 
+def fit_scale_factor(
+    records: Iterable[dict],
+    labels: Mapping[str, DishLabel],
+    calibration: Calibration,
+    table: FoodTable,
+) -> Calibration:
+    """Keep a calibration's densities and fit one factor each for mass and energy.
+
+    This is for Dishes from another capture setup whose scale is only roughly known: like a Rig
+    constant, one number per total corrects it. Each factor is fitted by least absolute deviation.
+    """
+    measured = apply_calibration(
+        [record for record in records if not record["failed"]],
+        Calibration(calibration.densities),
+        table,
+    )
+    if len(measured) < MIN_CALIBRATION_DISHES:
+        raise ValueError(f"A factor needs successful Estimates; these Dishes have {len(measured)}.")
+    factors = {
+        field: _lad_factor(
+            [record[field] for record in measured],
+            [getattr(labels[record["dish_id"]], field) for record in measured],
+        )
+        for field in ("mass_g", "energy_kcal")
+    }
+    return Calibration(
+        calibration.densities, mass_slope=factors["mass_g"], energy_slope=factors["energy_kcal"]
+    )
+
+
+def _lad_factor(predicted: list[float], truth: list[float]) -> float:
+    """Fit truth = factor * predicted by least absolute deviation: a weighted median of ratios."""
+    predicted, truth = np.asarray(predicted), np.asarray(truth)
+    keep = predicted > 0
+    ratios, weights = truth[keep] / predicted[keep], predicted[keep]
+    order = np.argsort(ratios)
+    cumulative = np.cumsum(weights[order])
+    return float(ratios[order][np.searchsorted(cumulative, cumulative[-1] / 2)])
+
+
 def _correct(
     calibration: Calibration, measured: Mapping[str, float], direct: Mapping[str, float] | None
 ) -> tuple[float, float]:

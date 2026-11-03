@@ -1,0 +1,19 @@
+# OmniFood8K: six Views of one plate from cameras about 50 cm above the table, reconstructed with
+# VGGT-Omega and scaled by that height. It also asks for a Direct Estimate, so the same run gives
+# the measured totals, the Fused Estimate and the Direct Estimate. Calibrations come from
+# Nutrition5k unchanged, to test transfer.
+name: omnifood8k_omega_fused
+recognizer:
+  model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
+direct:
+  max_views: 1
+segmenter:
+  model: ${WEIGHEALTHY_MODELS}/sam3
+reconstructor:
+  name: vggt_omega
+  model: ${WEIGHEALTHY_MODELS}/VGGT-Omega/vggt_omega_1b_512.pt
+scale:
+  anchor: camera_height
+  camera_height_m: 0.5
+estimation:
+  confidence_quantile: 0.5

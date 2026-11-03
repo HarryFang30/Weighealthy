@@ -124,6 +124,7 @@ def test_stage_key_depends_on_settings():
         "multi_view_omega",
         "multi_view_omega_fused",
         "sensor_depth",
+        "omnifood8k_omega_fused",
         "capture_mcard",
         "capture_mcard_single",
     ],

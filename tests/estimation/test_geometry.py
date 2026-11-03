@@ -185,6 +185,22 @@ def test_collect_points_drops_pixels_without_a_reading():
     )
 
 
+def test_collect_points_keeps_only_the_measured_views():
+    reconstruction, masks, _ = top_down_scene()
+    top = reconstruction.views[0]
+    side = replace(top, view_id="side", points=top.points + np.array([0.03, 0.0, 0.0]))
+    scene = Reconstruction((top, side), reconstruction.is_metric)
+    both = {"top": masks["top"], "side": masks["top"]}
+
+    every_view = collect_points(scene, both, 1.0)
+    top_only = collect_points(scene, both, 1.0, measured_views=["top"])
+
+    assert len(every_view.foods["rice"]) == 2 * len(top_only.foods["rice"])
+    assert np.allclose(
+        top_only.foods["rice"], collect_points(reconstruction, masks, 1.0).foods["rice"]
+    )
+
+
 def test_collect_points_applies_scale_and_excludes_food_from_support():
     reconstruction, masks, _ = top_down_scene(units_per_meter=2.0)
     points = collect_points(reconstruction, masks, meters_per_unit=0.5)

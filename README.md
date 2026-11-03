@@ -27,7 +27,7 @@ flowchart LR
 2. **Segmentation** finds all food in every View with the prompt "food", divides it among the names from Recognition, and finds the Vessel and, for self-captured Dishes, the MCard.
 3. **Reconstruction** recovers camera poses and depth from the View Set.
 4. **Scale** converts the Reconstruction to meters using a Scale Anchor.
-5. **Estimation** integrates each Food Item's height above the Support Surface into a volume, then applies density and energy per gram from the Food Table. On Nutrition5k, a calibration fitted on training Dishes then corrects densities and Dish totals.
+5. **Estimation** integrates each Food Item's height above the Support Surface into a volume, measured on the Top-down View's points while the other Views help reconstruct the scene. It then applies density and energy per gram from the Food Table. On Nutrition5k, a calibration fitted on training Dishes then corrects densities and Dish totals.
 6. **Fusion** asks Qwen3.5-4B for the Dish totals from the Top-down View, the Direct Estimate, and weighs them against the measured totals. The weights are fitted on the same training Dishes, so fusion is used on Nutrition5k only.
 
 The terms above are defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are recorded in [docs/adr](docs/adr).
@@ -105,6 +105,8 @@ Since v0.2.0 the Support Surface rests on the floor beside the food, where a rai
 
 Splitting a stacked column between the foods in it was also tried, and it did not help. On Nutrition5k most apparent layers are mixed foods that segmentation splits into patches, so each column still goes to the food on top; see [ADR 0010](docs/adr/0010-keep-whole-columns-for-the-food-on-top.md).
 
+Food is measured on the Top-down View's points, because side Views' points widen and raise it once the scale is true. With a perfect card, a lateral scale fitted per Dish to the depth sensor, nine-View Food Volume was 1.46 times the sensor's on the validation split and the Top-down View's 0.97. With densities fitted on sensor volumes and nothing else fitted, the mass error fell from 93.1 to 50.0 g; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md). The Rig scale had hidden this: it aligns depth, and VGGT-Omega places the scene about 10% too far for its size, so the Rig scale shrank each Dish by about as much as side Views widened it. With the Rig scale and calibration, Nutrition5k results barely change: 57.3 against 59.2 g for the measured totals, and 49.1 against 49.6 g for the Fused Estimate. The test split has not been scored with this change.
+
 ## Setup
 
 Inference needs Python 3.12 and a CUDA 12.8 GPU. Unit tests need neither.
@@ -165,7 +167,7 @@ weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunc
 
 This writes `breakdown.png` and `estimate.json`. Use `configs/capture_mcard_single.yaml` to estimate from `top.jpg` alone. The command stops with an error if it cannot measure the card. `--fallback-metric` uses a metric model's own scale instead, which is rough at this distance; see [the benchmark record](docs/adr/0001-select-reconstruction-models-by-benchmark.md).
 
-With true-size cards pasted onto 95 Nutrition5k validation photos, the card gives VGGT-Omega's scale within 0.7% for the median Dish. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the depth sensor: 26.4 g against 29.0 g of mass error, with sensor-fitted densities and nothing fitted to the model. The pipeline still measures from every View's points, which reads 1.6 times too much Food Volume, so `capture_mcard.yaml` over-estimates until the volume model changes. `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's EXIF focal length, since VGGT-1B draws food too tall. See [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md). Photos of real cards have not been tested yet.
+With true-size cards pasted onto 95 Nutrition5k validation photos, the card gives VGGT-Omega's scale within 0.7% for the median Dish. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the depth sensor: 26.4 g against 29.0 g of mass error, with sensor-fitted densities and nothing fitted to the model. The pipeline measures food on the Top-down View's points, so `capture_mcard.yaml` no longer reads the 1.6 times too much Food Volume that every View's points gave; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md). `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's EXIF focal length, since VGGT-1B draws food too tall. See [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md). Photos of real cards have not been tested yet.
 
 To score many Dishes, add `captures/labels.csv` with the columns `dish_id,mass_g,energy_kcal`, weighing each Dish on a kitchen scale:
 

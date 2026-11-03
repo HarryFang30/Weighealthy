@@ -31,6 +31,13 @@ def merge_instances(masks: np.ndarray, scores: np.ndarray) -> ScoredMask | None:
     return ScoredMask(masks.any(axis=0), float(scores.max()))
 
 
+def strongest_instance(masks: np.ndarray, scores: np.ndarray) -> np.ndarray | None:
+    """Return the highest-scoring instance of one prompt, shape (N, H, W), or None."""
+    if len(masks) == 0:
+        return None
+    return masks[int(np.argmax(scores))]
+
+
 def food_masks_in_region(
     detections: Mapping[str, tuple[np.ndarray, np.ndarray]],
     food_region: np.ndarray | None,

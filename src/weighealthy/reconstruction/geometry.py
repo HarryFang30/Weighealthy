@@ -38,6 +38,16 @@ def camera_depth(points: np.ndarray, camera_from_world: np.ndarray) -> np.ndarra
     return points @ rotation[2] + camera_from_world[2, 3]
 
 
+def view_focal_length(view: ReconstructedView) -> float:
+    """Recover a View's focal length in depth-map pixels from its points and pose."""
+    height, width = view.depth.shape
+    columns = np.arange(width) - width / 2
+    camera = (view.points - view.world_from_camera[:3, 3]) @ view.world_from_camera[:3, :3]
+    off_axis = np.abs(columns) > width / 4
+    ratios = columns[off_axis] * camera[:, off_axis, 2] / camera[:, off_axis, 0]
+    return float(np.nanmedian(ratios))
+
+
 def from_depth_maps(
     views: Sequence[View],
     crop_boxes: Sequence[CropBox],

@@ -6,6 +6,7 @@ from PIL import Image
 
 from weighealthy.data import nutrition5k
 from weighealthy.data.nutrition5k import (
+    SENSOR_FOCAL_PX,
     Nutrition5k,
     OfficialSplit,
     ViewSetSpec,
@@ -100,3 +101,9 @@ def test_interrupted_extraction_is_not_reused(tmp_path, monkeypatch):
     monkeypatch.setattr(nutrition5k, "extract_side_views", complete)
     dish = dataset.dish("dish_1", spec, tmp_path / "views")
     assert [view.id for view in dish.views] == ["A_000", "A_009", "B_000", "B_009"]
+
+
+def test_top_down_view_states_the_sensor_focal_length(tmp_path):
+    dataset = Nutrition5k(tmp_path)
+    dish = dataset.dish("dish_1", ViewSetSpec(top_down=True, side_count=0), tmp_path / "views")
+    assert dish.views[0].focal_length_px == SENSOR_FOCAL_PX

@@ -15,7 +15,7 @@ All notable changes to this project are documented here. The format follows
 - Results: transfer to 400 OmniFood8K training samples. With one factor per total, the measured mass error is 35.8 g (18.8%), the lowest of the methods compared. With nothing fitted, the quoted camera height leaves the mass 2.2 times too high; see [ADR 0009](docs/adr/0009-fix-a-new-setups-scale-with-one-factor.md).
 - Reconstruction: a View can state its focal length. Nutrition5k's Top-down View states the overhead camera's, and a capture reads the photo's EXIF 35 mm equivalent. With `reconstructor.known_focal_length`, the Reconstruction is stretched to match it, because the models read the focal length too long and an MCard then leaves food too tall; see [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md).
 - Docs: [docs/capture.md](docs/capture.md) explains how to photograph a Dish with an MCard.
-- `scripts/mcard_paste_check.py` pastes true-size cards onto Nutrition5k's Top-down View to check the card scale and the focal length correction against the depth sensor. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the sensor, while the pipeline's every-View points read 1.6 times too much Food Volume.
+- `scripts/mcard_paste_check.py` pastes true-size cards onto Nutrition5k's Top-down View to check the card scale and the focal length correction against the depth sensor. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the sensor, while every View's points, which the pipeline measured on until ADR 0012, read 1.6 times too much Food Volume.
 
 ### Changed
 

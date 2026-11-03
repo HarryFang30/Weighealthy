@@ -77,7 +77,7 @@ The Rig scale had hidden this. It comes from aligning depths, and VGGT-Omega pla
 
 - The card anchor measures corners, and segmentation keeps the strongest card detection.
 - `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's focal length. `capture_mcard.yaml` leaves VGGT-Omega's Reconstruction as it is.
-- Measuring from the Top-down View's points changes the volume model, and that change is being made in `estimation/`. Until it lands, `capture_mcard.yaml` reads about 1.6 times too much Food Volume on captures.
+- Measuring from the Top-down View's points changes the volume model. [ADR 0012](0012-measure-food-on-the-top-down-views-points.md) makes that change, so `capture_mcard.yaml` no longer reads about 1.6 times too much Food Volume on captures.
 
 These numbers come from pasted cards and Nutrition5k's camera, whose focal length is known. Photos of real cards remain to be tested. [docs/capture.md](../capture.md) describes how to take them.
 

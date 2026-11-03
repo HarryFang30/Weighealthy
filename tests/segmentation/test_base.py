@@ -5,6 +5,7 @@ from weighealthy.segmentation.base import (
     exclusive_food_masks,
     food_masks_in_region,
     merge_instances,
+    strongest_instance,
 )
 
 CONFIDENT = 0.5
@@ -93,3 +94,13 @@ def test_without_a_food_region_only_named_masks_remain():
 
 def test_no_names_give_no_food_masks():
     assert food_masks_in_region({}, np.array([[True]]), CONFIDENT) == {}
+
+
+def test_strongest_instance_keeps_only_the_best_detection():
+    masks = np.zeros((2, 2, 2), dtype=bool)
+    masks[0, 0, 0] = masks[1, 1, 1] = True
+    assert strongest_instance(masks, np.array([0.2, 0.6])).tolist() == [
+        [False, False],
+        [False, True],
+    ]
+    assert strongest_instance(np.zeros((0, 2, 2), dtype=bool), np.zeros(0)) is None

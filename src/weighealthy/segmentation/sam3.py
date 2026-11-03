@@ -14,11 +14,19 @@ from PIL import Image
 from transformers import Sam3Model, Sam3Processor
 
 from weighealthy.domain import View, ViewMasks
-from weighealthy.segmentation.base import food_masks_in_region, merge_instances
+from weighealthy.segmentation.base import (
+    food_masks_in_region,
+    merge_instances,
+    strongest_instance,
+)
 
 FOOD_PROMPT = "food"
 VESSEL_PROMPTS = ("plate", "bowl")
 CARD_PROMPT = "credit card"
+# A capture holds one MCard, so its best detection is kept even when weak: true-size cards pasted
+# onto Nutrition5k's table scored 0.16 to 0.63. The card anchor rejects a detection of the wrong
+# shape.
+CARD_MIN_SCORE = 0.1
 WEAK_NAME_SCORE = 0.25
 
 
@@ -57,9 +65,9 @@ class Sam3Segmenter:
             self._threshold,
         )
         vessels = [found.mask for p in VESSEL_PROMPTS if (found := merged(p)) is not None]
-        card = merged(CARD_PROMPT) if find_card else None
+        card = strongest_instance(*detect(CARD_PROMPT, CARD_MIN_SCORE)) if find_card else None
         return ViewMasks(
             foods=foods,
             vessel=np.logical_or.reduce(vessels) if vessels else None,
-            card=card.mask if card else None,
+            card=card,
         )

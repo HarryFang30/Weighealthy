@@ -22,6 +22,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Segmentation: `segmenter.split: softnorm` gives every pixel of the food region to the name with the most SAM 3 evidence there, scaled to that name's peak, instead of keeping detections above a score and filling the rest from the nearest. The capture configurations use it. On validation it cuts the mass placed on the wrong OmniFood8K dish from 0.364 to 0.188 of a plate; see [ADR 0014](docs/adr/0014-split-the-food-region-by-scaled-evidence.md). `scripts/score_recognizers.py` reports the split error food by food, with the definition `evaluate` uses for its group split.
+
 - Calibration recomputes Food Item masses with Effective Density, not only the Dish totals.
 - Points with zero confidence, which mark missing sensor readings, are no longer collected.
 - MCard: the card is measured from sub-pixel corners cast onto its plane instead of the spread of its points, and a card cut off by the frame is rejected. Segmentation keeps the strongest card detection above a score of 0.1, since a capture holds one card.

@@ -7,6 +7,9 @@ recognizer:
   model: ${WEIGHEALTHY_MODELS}/Qwen3.5-4B
 segmenter:
   model: ${WEIGHEALTHY_MODELS}/sam3
+  # Each pixel of the food region goes to the name with the most scaled evidence; see
+  # docs/adr/0014.
+  split: softnorm
 reconstructor:
   name: vggt
   model: ${WEIGHEALTHY_MODELS}/VGGT-1B

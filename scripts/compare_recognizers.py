@@ -117,6 +117,7 @@ def main() -> None:
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--dish-list", type=Path, help="Run these Dish IDs instead.")
     args = parser.parse_args()
 
     from weighealthy.recognition.qwen import QwenChat
@@ -156,6 +157,8 @@ def main() -> None:
             plate = plate_dishes(labels[dish_id], names_of_dishes)
             return list(plate or visible_items(labels[dish_id], items, table))
 
+    if args.dish_list is not None:
+        dish_ids = sorted(set(args.dish_list.read_text().split()))
     dish_ids = dish_ids[args.shard :: args.shards][: args.limit]
     args.out.mkdir(parents=True, exist_ok=True)
     tag = "-".join(v if v != "menu" else args.menu_variant for v in variants)
@@ -185,14 +188,22 @@ def main() -> None:
                 dish = make_dish(dish_id)
                 view_ids = [view.id for view in dish.views]
                 top_ids = [view.id for view in dish.views if view.kind is ViewKind.TOP_DOWN]
-                free_names = cache.food_names(
-                    dish_id, stage_key(model=recognizer_key, views=view_ids), _miss
-                )
-                free_masks = cache.masks(
-                    dish_id,
-                    stage_key(model=segmenter_key, names=free_names, views=view_ids, card=False),
-                    _miss,
-                )
+                try:
+                    free_names = cache.food_names(
+                        dish_id, stage_key(model=recognizer_key, views=view_ids), _miss
+                    )
+                    free_masks = cache.masks(
+                        dish_id,
+                        stage_key(
+                            model=segmenter_key, names=free_names, views=view_ids, card=False
+                        ),
+                        _miss,
+                    )
+                except Missing:
+                    # Plates outside the shipped runs, such as training plates, have no free names.
+                    if "free" in variants:
+                        raise
+                    free_names = free_masks = None
                 reconstruction = reconstructor.reconstruct(dish.views)
                 if args.dataset == "nutrition5k":
                     top = reconstruction.view(top_ids[0])
@@ -200,8 +211,13 @@ def main() -> None:
                         top, load_sensor_depth(dataset.top_down_depth(dish_id))
                     )
                 else:
+                    # The camera height needs every View's masks to find the table.
+                    scale_masks = free_masks or {
+                        view.id: segmenter.segment(view, truth_names(dish_id))
+                        for view in dish.views
+                    }
                     scale = CameraHeightAnchor(config.scale.camera_height_m).meters_per_unit(
-                        reconstruction, free_masks
+                        reconstruction, scale_masks
                     )
                 row["scale"] = scale
                 top_views = [view for view in dish.views if view.id in top_ids]

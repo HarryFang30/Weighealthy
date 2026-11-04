@@ -31,7 +31,7 @@ from weighealthy.recognition.vocabulary import Vocabulary
 
 RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "/workspace/runs"))
 DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
-ORDER = ["free", "menu", "tuned", "truth", "menu+dish", "tuned+dish", "truth+dish"]
+ORDER = ["free", "menu", "tuned", "instances", "tuned-instances", "truth"]
 MIN_DISH_ML = 10.0
 MIN_DISH_SAMPLES = 3
 
@@ -238,7 +238,12 @@ def main() -> None:
         wide = frame.pivot(index="dish_id", columns="variant", values="mass")
         true = frame.groupby("dish_id").true.first()
         errors = {v: (wide[v] - true).abs().to_numpy() for v in variants}
-        for a, b in [("menu", "free"), ("tuned", "free"), ("tuned", "menu"), ("truth", "free")]:
+        pairs = [(v, "free") for v in variants if v != "free"] + [
+            ("tuned", "menu"),
+            ("tuned-instances", "instances"),
+            ("instances", "menu"),
+        ]
+        for a, b in pairs:
             if a in errors and b in errors:
                 print(f"MAE {a} minus {b}: {paired_ci(errors[a], errors[b])}")
         summary[dataset] = {"variants": table_rows, "dishes": int(frame.dish_id.nunique())}

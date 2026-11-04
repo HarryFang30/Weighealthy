@@ -18,7 +18,8 @@ Dishes take a perfect card, a lateral scale fitted to the depth sensor (docs/adr
 follows from densities fitted on sensor volumes with nothing else fitted. OmniFood8K plates take
 the quoted camera height, and score_recognizers.py fits one factor on its calibration samples.
 
-Writes one JSON line per Dish to <out>/<dataset>.<tag>.<shard>.jsonl. A rerun skips finished Dishes.
+Writes one JSON line per Dish to <out>/<dataset>.<tag>.<shard>.jsonl. A rerun skips finished Dishes
+and retries those that failed as a whole, whose new line is read after the failed one.
 
     python scripts/compare_recognizers.py --dataset nutrition5k --variants free,menu,truth \
         --out runs/recognition --shard 0 --shards 2
@@ -370,7 +371,10 @@ def main() -> None:
     output = args.out / f"{args.dataset}.{tag}.{args.shard}.jsonl"
     done = set()
     if output.exists():
-        done = {json.loads(line)["dish_id"] for line in output.read_text().splitlines()}
+        for line in output.read_text().splitlines():
+            previous = json.loads(line)
+            if "dish" not in previous["errors"]:
+                done.add(previous["dish_id"])
     (args.out / f"{args.dataset}.menu.json").write_text(json.dumps(menu, indent=1))
     print(f"{len(dish_ids)} Dishes, {len(done)} done; menu of {len(menu)} items", flush=True)
 

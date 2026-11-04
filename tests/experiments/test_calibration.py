@@ -7,6 +7,7 @@ from weighealthy.experiments.calibration import (
     apply_calibration,
     fit_calibration,
     fit_effective_densities,
+    fit_item_densities,
     fit_scale_factor,
 )
 
@@ -43,6 +44,20 @@ def test_effective_density_comes_from_dominant_dishes_and_spreads_to_the_group()
     assert densities["carrot"] == pytest.approx(0.4)
     assert densities["broccoli"] == pytest.approx(0.4)
     assert "rice" not in densities
+
+
+def test_entries_of_one_menu_item_share_their_dominant_dishes():
+    table = FoodTable.load()
+    names = ["white rice", "brown rice", "country rice"]
+    labels = {f"d{i}": _label(f"d{i}", name, 100.0) for i, name in enumerate(names)}
+    records = [_record(f"d{i}", name, 200.0) for i, name in enumerate(names)]
+    item_of = {name: name for name in table.names} | dict.fromkeys(names, "rice")
+
+    densities = fit_item_densities(records, labels, item_of, table)
+
+    assert densities["rice"] == pytest.approx(0.5)
+    assert "white rice" not in densities
+    assert fit_effective_densities(records, labels, table) == {}
 
 
 def test_too_few_dominant_dishes_keep_the_literature_density():

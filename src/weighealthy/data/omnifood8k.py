@@ -107,6 +107,15 @@ class OmniFood8K:
 
 def dish_entries() -> dict[str, str]:
     """Map each OmniFood8K dish ID to the Vocabulary entry of its main food."""
+    return {row["name_id"]: row["vocabulary_entry"] for row in _dish_rows()}
+
+
+def dish_names() -> dict[str, str]:
+    """Map each OmniFood8K dish ID to its English name, lowercased, such as "mapo tofu"."""
+    return {row["name_id"]: row["name_en"].strip().lower() for row in _dish_rows()}
+
+
+def _dish_rows() -> list[dict[str, str]]:
     package = resources.files("weighealthy.resources")
     with (package / "omnifood8k_dishes.csv").open(newline="") as handle:
-        return {row["name_id"]: row["vocabulary_entry"] for row in csv.DictReader(handle)}
+        return list(csv.DictReader(handle))

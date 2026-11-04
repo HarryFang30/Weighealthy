@@ -83,6 +83,29 @@ def fit_effective_densities(
     records: Iterable[dict], labels: Mapping[str, DishLabel], table: FoodTable
 ) -> dict[str, float]:
     """Measure entries with enough dominant Dishes; others take their food group's median."""
+    return _fit_densities(records, labels, {name: name for name in table.names}, table)
+
+
+def fit_item_densities(
+    records: Iterable[dict],
+    labels: Mapping[str, DishLabel],
+    item_of: Mapping[str, str],
+    table: FoodTable,
+) -> dict[str, float]:
+    """Effective Density per Menu Item, given each Vocabulary entry's item.
+
+    A Dish dominated by any entry of an item counts toward that item, so near-identical entries
+    share one density and more Dishes measure it.
+    """
+    return _fit_densities(records, labels, item_of, table)
+
+
+def _fit_densities(
+    records: Iterable[dict],
+    labels: Mapping[str, DishLabel],
+    key_of: Mapping[str, str],
+    table: FoodTable,
+) -> dict[str, float]:
     samples: dict[str, list[float]] = defaultdict(list)
     for record in records:
         label = labels[record["dish_id"]]
@@ -90,25 +113,28 @@ def fit_effective_densities(
         if not label.ingredients or volume < MIN_VOLUME_ML:
             continue
         main = max(label.ingredients, key=lambda ingredient: ingredient.grams)
-        if main.grams / label.mass_g >= DOMINANT_SHARE:
-            samples[main.name].append(label.mass_g / volume)
+        if main.grams / label.mass_g >= DOMINANT_SHARE and main.name in key_of:
+            samples[key_of[main.name]].append(label.mass_g / volume)
 
     measured = {
-        name: float(np.clip(median(values), *DENSITY_RANGE))
-        for name, values in samples.items()
+        key: float(np.clip(median(values), *DENSITY_RANGE))
+        for key, values in samples.items()
         if len(values) >= MIN_DOMINANT_DISHES
     }
+    group_of = {}
+    for entry, key in key_of.items():
+        group_of.setdefault(key, table.record(entry).group)
     by_group: dict[str, list[float]] = defaultdict(list)
-    for name, density in measured.items():
-        by_group[table.record(name).group].append(density)
+    for key, density in measured.items():
+        by_group[group_of[key]].append(density)
     group_density = {group: median(values) for group, values in by_group.items()}
 
     densities = {}
-    for name in table.names:
-        if name in measured:
-            densities[name] = measured[name]
-        elif table.record(name).group in group_density:
-            densities[name] = group_density[table.record(name).group]
+    for key, group in group_of.items():
+        if key in measured:
+            densities[key] = measured[key]
+        elif group in group_density:
+            densities[key] = group_density[group]
     return densities
 
 

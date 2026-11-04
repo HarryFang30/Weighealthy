@@ -1,0 +1,23 @@
+# Vocabulary entries that are one food in one form and look alike. A Menu offers each group as one
+# Menu Item, and one density is fitted over all of its entries. An entry not listed here is a Menu
+# Item of its own. Foods in different forms stay apart: mashed and roasted potatoes, scrambled eggs
+# and egg whites, cherry tomatoes and sliced tomatoes.
+rice: [rice, white rice, brown rice, wild rice, country rice, pilaf]
+chicken:
+  [chicken, chicken thighs, chicken breast, grilled chicken, roast chicken, chicken drumsticks,
+   chicken wings]
+beef: [beef, steak, roast beef]
+pork: [pork, pork chops, roast pork]
+fish: [fish, cod, tilapia]
+pizza: [pizza, cheese pizza, pepperoni pizza]
+potatoes: [potatoes, roasted potatoes, red potatoes, baked potatoes]
+sweet potato: [sweet potato, yam]
+squash: [squash, chayote squash]
+berries: [berries, raspberries, blueberries, blackberries]
+leafy greens:
+  [mixed greens, lettuce, arugula, spinach (raw), kale, chard, tatsoi, mustard greens]
+cheese: [cheese, parmesan cheese, mozzarella cheese]
+yogurt: [yogurt, greek yogurt]
+sausage: [sausage, chicken apple sausage]
+bacon: [bacon, turkey bacon]
+beans: [white beans, black beans]

@@ -107,7 +107,9 @@ def encode(processor, paths, prompt, answer, device):
     ).input_ids
     batch = {}
     for key, value in inputs.items():
-        if torch.is_tensor(value) and value.dim() == 2 and value.shape[1] == prompt_length:
+        # Only per-token tensors grow with the answer; image patches can match the length too.
+        per_token = torch.is_tensor(value) and value.dim() == 2 and value.shape[0] == 1
+        if per_token and key != "pixel_values" and value.shape[1] == prompt_length:
             pad = (
                 answer_ids
                 if key == "input_ids"
@@ -187,10 +189,15 @@ def main() -> None:
             rng.shuffle(order)
         example = examples[order.pop()]
         paths, prompt, answer = render(example, rng, args.views)
-        batch = encode(processor, paths, prompt, answer, device)
-        loss = model(**batch).loss / args.accumulate
-        loss.backward()
-        running += loss.item()
+        try:
+            batch = encode(processor, paths, prompt, answer, device)
+            loss = model(**batch).loss / args.accumulate
+            loss.backward()
+            running += loss.item()
+        except (RuntimeError, OSError, ValueError) as error:
+            if "out of memory" in str(error).lower():
+                raise
+            print(f"Skipping {example.dish_id}: {error!r}"[:300], flush=True)
         if (step + 1) % args.accumulate == 0 or step == total - 1:
             for group in optimizer.param_groups:
                 group["lr"] = lr_at(update)
@@ -210,7 +217,7 @@ def main() -> None:
                 with open(args.out / "log.jsonl", "a") as log:
                     log.write(json.dumps(entry) + "\n")
                 running = 0.0
-        if (step + 1) % len(examples) == 0:
+        if (step + 1) % 1000 == 0 or (step + 1) % len(examples) == 0:
             model.save_pretrained(args.out / "adapter")
         if (time.time() - start) / 3600 > args.hours:
             print(f"Stopping after {args.hours} h at example {step + 1} of {total}", flush=True)

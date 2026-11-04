@@ -227,6 +227,8 @@ def main() -> None:
         print("TIMING_DONE", flush=True)
         return
     merged = model.merge_and_unload()
+    # Training turned the cache off for gradient checkpointing; generation needs it back.
+    merged.config.use_cache = True
     merged.save_pretrained(args.out / "merged", safe_serialization=True)
     processor.save_pretrained(args.out / "merged")
     print("TRAINING_DONE", flush=True)

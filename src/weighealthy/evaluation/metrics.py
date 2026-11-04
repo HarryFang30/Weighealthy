@@ -114,24 +114,36 @@ def food_metrics(
     return metrics
 
 
+def split_error(estimated: Mapping[str, float], true: Mapping[str, float]) -> float:
+    """Half the summed difference between estimated and true mass shares, food by food.
+
+    It is the share of a Dish's mass placed on the wrong food: 0 for a perfect split and 1 for no
+    overlap, whatever the Dish total. A Dish with no estimated mass scores 1.
+    """
+    shares = []
+    for masses in (estimated, true):
+        total = sum(masses.values())
+        if total <= 0:
+            return 1.0
+        shares.append({food: grams / total for food, grams in masses.items()})
+    estimated_shares, true_shares = shares
+    return 0.5 * sum(
+        abs(estimated_shares.get(food, 0.0) - true_shares.get(food, 0.0))
+        for food in estimated_shares.keys() | true_shares.keys()
+    )
+
+
 def _split_error(
     estimated: Mapping[str, float], true: Mapping[str, float], groups: Mapping[str, str]
 ) -> float:
-    """Half the summed difference between the estimated and true shares of each food group."""
-    shares = []
+    """The split error between food groups rather than entries."""
+    by_group = []
     for masses in (estimated, true):
-        by_group: dict[str, float] = defaultdict(float)
+        sums: dict[str, float] = defaultdict(float)
         for entry, grams in masses.items():
-            by_group[groups.get(entry, UNKNOWN_GROUP)] += grams
-        total = sum(by_group.values())
-        if total <= 0:
-            return 1.0
-        shares.append({group: grams / total for group, grams in by_group.items()})
-    estimated_shares, true_shares = shares
-    return 0.5 * sum(
-        abs(estimated_shares.get(group, 0.0) - true_shares.get(group, 0.0))
-        for group in estimated_shares.keys() | true_shares.keys()
-    )
+            sums[groups.get(entry, UNKNOWN_GROUP)] += grams
+        by_group.append(sums)
+    return split_error(*by_group)
 
 
 def paired_difference(

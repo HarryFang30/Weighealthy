@@ -3,8 +3,10 @@
 Mass uses densities fitted per Menu Item on the depth sensor's volumes of the Nutrition5k fit
 Dishes, so every recognizer is measured with one density table. Nutrition5k Dishes carry a
 perfect card and nothing else is fitted. OmniFood8K plates get one factor per recognizer, fitted
-on configs/omnifood8k_calibration.txt and applied to the 400 in configs/omnifood8k_validation.txt.
-A Dish whose recognizer failed or named nothing counts as 0 g.
+on configs/omnifood8k_calibration.txt and applied to every other plate in the run: the 400 in
+configs/omnifood8k_validation.txt, or the test split in a run over it. A Dish whose recognizer
+failed or named nothing counts as 0 g. Variants named split:names are also compared with the
+text split on the same names.
 
     python scripts/score_recognizers.py --runs /workspace/runs/recognition/compare
 """
@@ -23,6 +25,7 @@ import pandas as pd
 from weighealthy.data.nutrition5k import Nutrition5k
 from weighealthy.data.omnifood8k import OmniFood8K, dish_entries, dish_names
 from weighealthy.estimation.food_table import FoodTable
+from weighealthy.evaluation.metrics import split_error
 from weighealthy.experiments.calibration import fit_item_densities, lad_factor
 from weighealthy.experiments.recognition import naming_score, plate_dishes, visible_items
 from weighealthy.experiments.runner import load_records
@@ -80,12 +83,12 @@ def mass_metrics(estimate: np.ndarray, truth: np.ndarray) -> dict:
     }
 
 
-def paired_ci(a: np.ndarray, b: np.ndarray, seed: int = 0) -> str:
+def paired_ci(a: np.ndarray, b: np.ndarray, unit: str = " g", digits: int = 1) -> str:
     """Mean of a - b with a 95% bootstrap interval."""
     d = a - b
-    draws = d[np.random.default_rng(seed).integers(0, len(d), (4000, len(d)))].mean(axis=1)
+    draws = d[np.random.default_rng(0).integers(0, len(d), (4000, len(d)))].mean(axis=1)
     low, high = np.percentile(draws, [2.5, 97.5])
-    return f"{d.mean():+.1f} g ({low:+.1f} to {high:+.1f})"
+    return f"{d.mean():+.{digits}f}{unit} ({low:+.{digits}f} to {high:+.{digits}f})"
 
 
 def main() -> None:
@@ -135,8 +138,11 @@ def main() -> None:
     summary = {}
     pd.set_option("display.width", 250)
     for dataset, dishes in rows.items():
-        base = [v for v in ORDER if any(v in d["variants"] for d in dishes.values())]
-        with_dish = [f"{v}+dish" for v in base if v != "free"] if dish_density else []
+        present = {v for d in dishes.values() for v in d["variants"]}
+        base = [v for v in ORDER if v in present] + sorted(present - set(ORDER))
+        with_dish = (
+            [f"{v}+dish" for v in base if v in ORDER and v != "free"] if dish_density else []
+        )
         if dataset != "omnifood8k":
             with_dish = []
         variants = base + with_dish
@@ -153,9 +159,13 @@ def main() -> None:
                 names = found["names"] if found else []
                 volumes = found["volumes"] if found else {}
                 if variant.endswith("+dish"):
-                    mass = sum(v * dish_density.get(n, typical) for n, v in volumes.items())
+                    masses = {n: v * dish_density.get(n, typical) for n, v in volumes.items()}
                 else:
-                    mass = sum(v * density(item_of(n)) for n, v in volumes.items())
+                    masses = {n: v * density(item_of(n)) for n, v in volumes.items()}
+                mass = sum(masses.values())
+                item_masses: dict[str, float] = defaultdict(float)
+                for n, grams in masses.items():
+                    item_masses[item_of(n)] += grams
                 score = (
                     naming_score({item_of(n) for n in names}, truth_items) if truth_items else None
                 )
@@ -174,6 +184,12 @@ def main() -> None:
                         "dish_main": dish_score.main_named if dish_score else np.nan,
                         "dish_recall": dish_score.mass_recall if dish_score else np.nan,
                         "dish_precision": dish_score.precision if dish_score else np.nan,
+                        "split_error": split_error(item_masses, truth_items)
+                        if truth_items
+                        else np.nan,
+                        "dish_split": split_error(masses, plate)
+                        if plate and source.split(":")[-1] != "free" and source != "free"
+                        else np.nan,
                         "single": bool(truth_items)
                         and max(truth_items.values()) >= 0.8 * label.mass_g,
                     }
@@ -201,12 +217,14 @@ def main() -> None:
                 "mass recall": f"{np.nanmean(part.recall):.2f}",
                 "precision": f"{np.nanmean(part.precision):.2f}",
                 "names per Dish": round(part.n_names.mean(), 1),
+                "split error": f"{np.nanmean(part.split_error):.3f}",
             }
             if part.dish_main.notna().any():
                 table_rows[variant] |= {
                     "dish main": f"{np.nanmean(part.dish_main.astype(float)):.0%}",
                     "dish recall": f"{np.nanmean(part.dish_recall):.2f}",
                     "dish precision": f"{np.nanmean(part.dish_precision):.2f}",
+                    "dish split": f"{np.nanmean(part.dish_split):.3f}",
                 }
         result = pd.DataFrame(table_rows).T
         print(f"\n== {dataset}: {frame.dish_id.nunique()} Dishes")
@@ -229,14 +247,29 @@ def main() -> None:
         wide = frame.pivot(index="dish_id", columns="variant", values="mass")
         true = frame.groupby("dish_id").true.first()
         errors = {v: (wide[v] - true).abs().to_numpy() for v in variants}
-        pairs = [(v, "free") for v in variants if v != "free"] + [
-            ("tuned", "menu"),
-            ("tuned-instances", "instances"),
-            ("instances", "menu"),
-        ]
+        pairs = (
+            [(v, v.split(":")[1]) for v in variants if ":" in v]
+            + [(v, f"text:{v.split(':')[1]}") for v in variants if ":" in v]
+            + [(v, "free") for v in variants if v != "free"]
+            + [
+                ("tuned", "menu"),
+                ("tuned-instances", "instances"),
+                ("instances", "menu"),
+            ]
+        )
         for a, b in pairs:
-            if a in errors and b in errors:
+            if a in errors and b in errors and a != b:
                 print(f"MAE {a} minus {b}: {paired_ci(errors[a], errors[b])}")
+        for column in ("split_error", "dish_split"):
+            shares = frame.pivot(index="dish_id", columns="variant", values=column)
+            for a, b in pairs:
+                if a in shares and b in shares and a != b:
+                    both = shares[[a, b]].dropna()
+                    if len(both):
+                        difference = paired_ci(
+                            both[a].to_numpy(), both[b].to_numpy(), unit="", digits=3
+                        )
+                        print(f"{column} {a} minus {b}: {difference}")
         summary[dataset] = {"variants": table_rows, "dishes": int(frame.dish_id.nunique())}
         frame.to_csv(args.runs / f"{dataset}.scores.csv", index=False)
     (args.runs / "summary.json").write_text(json.dumps(summary, indent=1, default=str))

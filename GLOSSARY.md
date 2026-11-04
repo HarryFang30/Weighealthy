@@ -69,6 +69,10 @@ _Avoid_: Image batch
 The pixels of one Food Item in one View.
 _Avoid_: Segmentation, instance mask
 
+**Split**:
+How the food region of a View is divided among the Food Items' Food Masks. Its error is the share of a Dish's mass placed on the wrong food.
+_Avoid_: Allocation, partition
+
 **Reconstruction**:
 The camera poses and per-View depth recovered from a View Set, possibly without absolute scale.
 _Avoid_: Point cloud (when poses and depth are meant)

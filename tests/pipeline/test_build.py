@@ -10,7 +10,13 @@ from synthetic import top_down_scene
 from weighealthy.domain import Dish, View, ViewKind
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline.build import build_pipeline
-from weighealthy.pipeline.config import DirectConfig, EstimationConfig, PipelineConfig, ScaleConfig
+from weighealthy.pipeline.config import (
+    DirectConfig,
+    EstimationConfig,
+    PipelineConfig,
+    ScaleConfig,
+    SegmenterConfig,
+)
 
 DISH = Dish("dish_1", (View("top", "top.png", ViewKind.TOP_DOWN),))
 RIG = ScaleConfig(anchor="rig", meters_per_unit=0.5)
@@ -62,3 +68,22 @@ def test_a_direct_estimate_still_loads_the_vision_language_model(loaded):
 
     assert "vision-language model" in loaded
     assert "recognizer" not in loaded
+
+
+def test_the_configured_split_reaches_the_segmenter_and_its_cache_key(loaded, monkeypatch):
+    built = []
+
+    def segmenter(*args, **kwargs):
+        built.append(args)
+        return FakeSegmenter({})
+
+    monkeypatch.setattr(sys.modules["weighealthy.segmentation.sam3"], "Sam3Segmenter", segmenter)
+    config = PipelineConfig(name="soft", scale=RIG, segmenter=SegmenterConfig(split="softnorm"))
+    build_pipeline(config, "cpu", food_names=["rice"])
+
+    assert built[0][-1] == "softnorm"
+
+
+def test_the_default_split_keeps_the_cache_keys_from_before_the_option():
+    assert SegmenterConfig().cache_key() == '{"model":"facebook/sam3","threshold":0.5}'
+    assert "softnorm" in SegmenterConfig(split="softnorm").cache_key()

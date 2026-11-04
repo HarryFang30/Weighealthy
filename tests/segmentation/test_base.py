@@ -3,8 +3,10 @@ import numpy as np
 from weighealthy.segmentation.base import (
     ScoredMask,
     exclusive_food_masks,
+    fit_prompt,
     food_masks_in_region,
     merge_instances,
+    split_by_evidence,
     strongest_instance,
 )
 
@@ -104,3 +106,42 @@ def test_strongest_instance_keeps_only_the_best_detection():
         [False, True],
     ]
     assert strongest_instance(np.zeros((0, 2, 2), dtype=bool), np.zeros(0)) is None
+
+
+def test_evidence_split_gives_each_pixel_to_its_strongest_name():
+    region = np.ones((2, 4), dtype=bool)
+    evidence = np.array(
+        [
+            [[0.9, 0.9, 0.1, 0.1], [0.9, 0.9, 0.1, 0.1]],
+            [[0.1, 0.1, 0.8, 0.8], [0.1, 0.1, 0.8, 0.8]],
+        ]
+    )
+    masks = split_by_evidence(region, evidence, ["rice", "tofu"])
+    assert masks["rice"][:, :2].all() and not masks["rice"][:, 2:].any()
+    assert masks["tofu"][:, 2:].all()
+
+
+def test_a_weakly_scored_name_still_claims_where_it_scores_best():
+    region = np.ones((1, 4), dtype=bool)
+    evidence = np.array([[[0.9, 0.9, 0.9, 0.8]], [[0.0, 0.0, 0.2, 0.3]]])
+    masks = split_by_evidence(region, evidence, ["rice", "bamboo shoots with meat"])
+    assert masks["bamboo shoots with meat"].tolist() == [[False, False, False, True]]
+
+
+def test_evidence_split_stays_inside_the_food_region():
+    region = np.array([[True, True, False]])
+    evidence = np.array([[[0.5, 0.2, 0.9]], [[0.1, 0.6, 0.9]]])
+    masks = split_by_evidence(region, evidence, ["rice", "egg"])
+    assert masks["rice"].tolist() == [[True, False, False]]
+    assert masks["egg"].tolist() == [[False, True, False]]
+    assert split_by_evidence(np.zeros((1, 3), dtype=bool), evidence, ["rice", "egg"]) == {}
+
+
+def test_a_long_prompt_loses_words_from_the_end_until_it_fits():
+    def tokenizer(text):  # one token per word, plus start and end
+        return {"input_ids": [0] * (len(text.split()) + 2)}
+
+    long = "stir-fried green pepper with shredded potato and carrot"
+    assert fit_prompt(tokenizer, long, limit=6) == "stir-fried green pepper with"
+    assert fit_prompt(tokenizer, "rice", limit=6) == "rice"
+    assert fit_prompt(tokenizer, "one-very-long-word", limit=2) == "one-very-long-word"

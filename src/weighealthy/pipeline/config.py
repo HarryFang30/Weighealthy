@@ -38,6 +38,12 @@ class DirectConfig(_Section):
 class SegmenterConfig(_Section):
     model: str = "facebook/sam3"
     threshold: float = 0.5
+    # "softnorm" splits the food region by each name's scaled evidence; see docs/adr/0014.
+    split: Literal["text", "softnorm"] = "text"
+
+    def cache_key(self) -> str:
+        """The stage-cache key; the default split leaves keys from before the option unchanged."""
+        return self.model_dump_json(exclude={"split"} if self.split == "text" else None)
 
 
 class ReconstructorConfig(_Section):

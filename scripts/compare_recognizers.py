@@ -5,6 +5,11 @@ Variants:
   menu       Qwen choosing from a Menu; --model picks the checkpoint and --menu-variant names it
   instances  SAM 3's food instances, each named from the Menu by Qwen from a crop around it
   truth      the visible foods from the labels, as an upper bound on naming
+--splits gives other ways to split the food region among a list of names, stored as
+<split>:<source>, where --names-from says whose names: truth, or a variant already stored in --out.
+  soft       each pixel to the name with the strongest SAM 3 instance evidence there
+  semantic   each pixel to the name with the strongest SAM 3 semantic map there
+  assign     each food instance to the name with the most soft evidence over it
 Every variant is segmented and measured on the Top-down Views, as the pipeline does. Nutrition5k
 Dishes take a perfect card, a lateral scale fitted to the depth sensor (docs/adr/0012), so mass
 follows from densities fitted on sensor volumes with nothing else fitted. OmniFood8K plates take
@@ -170,6 +175,77 @@ def name_instances(chat, menu, image, masks, workdir: Path, tag: str) -> dict[st
     return {name: region & (owner == index) for index, name in enumerate(names, start=1)}
 
 
+def name_scores(segmenter, view, names):
+    """SAM 3's evidence for each name at every pixel, with the food region and its instances.
+
+    For each name, "soft" is the strongest instance's score times its mask probability, and
+    "semantic" is the semantic map times the presence score, both at the photo's size.
+    """
+    image = Image.open(view.path).convert("RGB")
+    processor, model, device = segmenter._processor, segmenter._model, segmenter._device
+    with torch.inference_mode():
+        inputs = processor(images=image, return_tensors="pt").to(device)
+        embeds = model.get_vision_features(pixel_values=inputs.pixel_values)
+        size = inputs.get("original_sizes").tolist()[0]
+
+        def run(prompt: str):
+            return model(
+                vision_embeds=embeds, **processor(text=prompt, return_tensors="pt").to(device)
+            )
+
+        def instances(outputs) -> tuple[np.ndarray, np.ndarray]:
+            result = processor.post_process_instance_segmentation(
+                outputs, threshold=segmenter._threshold, mask_threshold=0.5, target_sizes=[size]
+            )[0]
+            return result["masks"].bool().cpu().numpy(), result["scores"].float().cpu().numpy()
+
+        food_masks, food_scores = instances(run("food"))
+        vessels = [
+            found.any(axis=0) for p in ("plate", "bowl") if len(found := instances(run(p))[0])
+        ]
+        soft, semantic = [], []
+        for name in names:
+            outputs = run(name)
+            presence = outputs.presence_logits.sigmoid()[0]
+            scores = outputs.pred_logits.sigmoid()[0] * presence
+            soft.append((scores[:, None, None] * outputs.pred_masks.sigmoid()[0]).amax(dim=0))
+            semantic.append(outputs.semantic_seg[0, 0].sigmoid() * presence[0])
+
+        def full(maps: list) -> np.ndarray:
+            stacked = torch.stack(maps)[None].float()
+            return (
+                torch.nn.functional.interpolate(stacked, size=size, mode="bilinear")[0]
+                .cpu()
+                .numpy()
+            )
+
+        maps = {"soft": full(soft), "semantic": full(semantic)} if names else {}
+    region = food_masks.any(axis=0) if len(food_masks) else np.zeros(size, dtype=bool)
+    vessel = np.logical_or.reduce(vessels) if vessels else None
+    return region, food_masks[np.argsort(-food_scores)], maps, vessel
+
+
+def split_masks(region, instances, maps, names, mode) -> dict[str, np.ndarray]:
+    """Give every pixel of the food region to one of the names.
+
+    soft and semantic take each pixel's highest-scoring name. assign gives each food instance,
+    highest score first, the name with the most soft evidence over it, and leaves pixels outside
+    every instance to soft.
+    """
+    if not names or not region.any():
+        return {}
+    evidence = maps["semantic" if mode == "semantic" else "soft"]
+    label = evidence.argmax(axis=0)
+    if mode == "assign":
+        claimed = np.zeros(region.shape, dtype=bool)
+        for mask in instances:
+            mask = mask & region & ~claimed
+            if mask.any():
+                label[mask] = int(evidence[:, mask].mean(axis=1).argmax())
+                claimed |= mask
+    return {name: region & (label == index) for index, name in enumerate(names)}
+
+
 def measure(reconstruction, masks, scale, measured, quantile, cell_size_m) -> dict[str, float]:
     points = collect_points(reconstruction, masks, scale, quantile, measured)
     if not any(len(p) for p in points.foods.values()):
@@ -198,13 +274,17 @@ def main() -> None:
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--dish-list", type=Path, help="Run these Dish IDs instead.")
+    parser.add_argument("--splits", default="", help="Comma list of soft, semantic, assign.")
+    parser.add_argument("--names-from", default="truth", help="Comma list of name sources.")
     args = parser.parse_args()
 
     from weighealthy.recognition.qwen import QwenChat
     from weighealthy.segmentation.sam3 import Sam3Segmenter
 
     setting = SETTINGS[args.dataset]
-    variants = args.variants.split(",")
+    variants = [v for v in args.variants.split(",") if v]
+    splits = [v for v in args.splits.split(",") if v]
+    sources = [v for v in args.names_from.split(",") if v]
     config = PipelineConfig.from_yaml(setting["config"])
     cache = StageCache(setting["cache"])
     table = FoodTable.load()
@@ -243,6 +323,14 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     renamed = {"menu": args.menu_variant, "instances": args.instances_variant}
     tag = "-".join(renamed.get(v, v) for v in variants)
+    if splits:
+        tag = "-".join([*([tag] if tag else []), "splits", *splits, "from", *sources])
+    stored: dict[str, dict[str, list[str]]] = {}
+    for path in sorted(args.out.glob(f"{args.dataset}.*.jsonl")):
+        for line in path.read_text().splitlines():
+            previous = json.loads(line)
+            for variant, found in previous["variants"].items():
+                stored.setdefault(previous["dish_id"], {})[variant] = found["names"]
     output = args.out / f"{args.dataset}.{tag}.{args.shard}.jsonl"
     done = set()
     if output.exists():
@@ -348,6 +436,46 @@ def main() -> None:
                         row["variants"][name] = {"names": names, "volumes": volumes}
                     except Exception as error:  # noqa: BLE001 - one variant failing keeps the others
                         row["errors"][name] = repr(error)[:300]
+                if splits:
+                    from_source = {
+                        source: truth_names(dish_id)
+                        if source == "truth"
+                        else stored.get(dish_id, {}).get(source)
+                        for source in sources
+                    }
+                    union = list(
+                        dict.fromkeys(n for found in from_source.values() if found for n in found)
+                    )
+                    evidence = {view.id: name_scores(segmenter, view, union) for view in top_views}
+                    for source, names in from_source.items():
+                        if names is None:
+                            row["errors"][f"names:{source}"] = "no stored names"
+                            continue
+                        picked = [union.index(n) for n in names]
+                        for split in splits:
+                            key = f"{split}:{source}"
+                            try:
+                                masks = {}
+                                for view_id, (region, found, maps, vessel) in evidence.items():
+                                    chosen = {k: v[picked] for k, v in maps.items()}
+                                    foods = split_masks(region, found, chosen, names, split)
+                                    masks[view_id] = ViewMasks(foods=foods, vessel=vessel)
+                                measured = [v for v in top_ids if masks[v].foods]
+                                volumes = (
+                                    measure(
+                                        reconstruction,
+                                        masks,
+                                        scale,
+                                        measured,
+                                        quantile,
+                                        config.estimation.cell_size_m,
+                                    )
+                                    if measured
+                                    else {}
+                                )
+                                row["variants"][key] = {"names": names, "volumes": volumes}
+                            except Exception as error:  # noqa: BLE001
+                                row["errors"][key] = repr(error)[:300]
             except Exception as error:  # noqa: BLE001
                 if "out of memory" in str(error).lower():
                     raise

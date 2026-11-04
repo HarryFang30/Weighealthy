@@ -8,6 +8,7 @@ from weighealthy.evaluation.metrics import (
     food_metrics,
     metrics_table,
     paired_difference,
+    split_error,
 )
 
 
@@ -103,3 +104,11 @@ def test_metrics_table_adds_the_per_food_error_when_present():
     assert "Per-food error (g) | Group split |" in table
     assert "| 12.5 | 0.250 |" in table
     assert "| - | - |" in table
+
+
+def test_split_error_is_the_share_of_mass_on_the_wrong_food():
+    true = {"rice": 150.0, "mapo tofu": 50.0}
+    assert split_error({"rice": 300.0, "mapo tofu": 100.0}, true) == pytest.approx(0.0)
+    assert split_error({"rice": 200.0}, true) == pytest.approx(0.25)
+    assert split_error({"noodles": 200.0}, true) == pytest.approx(1.0)
+    assert split_error({}, true) == 1.0

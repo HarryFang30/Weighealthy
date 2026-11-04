@@ -31,7 +31,9 @@ from weighealthy.recognition.vocabulary import Vocabulary
 
 RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "/workspace/runs"))
 DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
-ORDER = ["free", "menu", "tuned", "truth"]
+ORDER = ["free", "menu", "tuned", "truth", "menu+dish", "tuned+dish", "truth+dish"]
+MIN_DISH_ML = 10.0
+MIN_DISH_SAMPLES = 3
 
 
 def load_rows(runs: Path) -> dict[str, dict[str, dict]]:
@@ -43,6 +45,28 @@ def load_rows(runs: Path) -> dict[str, dict[str, dict]]:
             merged["variants"].update(row["variants"])
             merged["errors"].update(row["errors"])
     return rows
+
+
+def fit_dish_densities(run_dir: Path, labels, names_of) -> dict[str, float]:
+    """One density per OmniFood8K dish: the median of its weight over its measured volume.
+
+    The volumes come from the same rig and camera-height scale as the scored plates, so the
+    densities absorb that scale and need no further factor.
+    """
+    samples: dict[str, list[float]] = defaultdict(list)
+    for row in load_rows(run_dir).get("omnifood8k", {}).items():
+        dish_id, found = row[0], row[1]["variants"].get("truth")
+        if not found:
+            continue
+        for name, grams in plate_dishes(labels[dish_id], names_of).items():
+            volume = found["volumes"].get(name, 0.0)
+            if volume >= MIN_DISH_ML and grams > 0:
+                samples[name].append(grams / volume)
+    return {
+        name: float(np.median(values))
+        for name, values in samples.items()
+        if len(values) >= MIN_DISH_SAMPLES
+    }
 
 
 def lad_factor(predicted: np.ndarray, truth: np.ndarray) -> float:
@@ -76,6 +100,11 @@ def paired_ci(a: np.ndarray, b: np.ndarray, seed: int = 0) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=Path, required=True)
+    parser.add_argument(
+        "--dish-densities",
+        type=Path,
+        help="A run of true names on OmniFood8K training plates, to fit one density per dish.",
+    )
     args = parser.parse_args()
 
     table = FoodTable.load()
@@ -107,10 +136,19 @@ def main() -> None:
     labels = {"nutrition5k": n5k_labels}
     if "omnifood8k" in rows:
         labels["omnifood8k"] = OmniFood8K(DATA / "omnifood8k/0-OminiFood8k").labels()
+    dish_density: dict[str, float] = {}
+    if args.dish_densities is not None and "omnifood8k" in labels:
+        dish_density = fit_dish_densities(args.dish_densities, labels["omnifood8k"], names_of)
+        typical = float(np.median(list(dish_density.values())))
+        print(f"Fitted densities for {len(dish_density)} dishes; median {typical:.3f}")
     summary = {}
     pd.set_option("display.width", 250)
     for dataset, dishes in rows.items():
-        variants = [v for v in ORDER if any(v in d["variants"] for d in dishes.values())]
+        base = [v for v in ORDER if any(v in d["variants"] for d in dishes.values())]
+        with_dish = [f"{v}+dish" for v in base if v != "free"] if dish_density else []
+        if dataset != "omnifood8k":
+            with_dish = []
+        variants = base + with_dish
         frame = []
         for dish_id, row in dishes.items():
             label = labels[dataset][dish_id]
@@ -119,14 +157,18 @@ def main() -> None:
             for name, grams in (plate or visible_items(label, items, table)).items():
                 truth_items[item_of(name)] += grams
             for variant in variants:
-                found = row["variants"].get(variant)
+                source = variant.removesuffix("+dish")
+                found = row["variants"].get(source)
                 names = found["names"] if found else []
                 volumes = found["volumes"] if found else {}
-                mass = sum(v * density(item_of(n)) for n, v in volumes.items())
+                if variant.endswith("+dish"):
+                    mass = sum(v * dish_density.get(n, typical) for n, v in volumes.items())
+                else:
+                    mass = sum(v * density(item_of(n)) for n, v in volumes.items())
                 score = (
                     naming_score({item_of(n) for n in names}, truth_items) if truth_items else None
                 )
-                dish_score = naming_score(names, plate) if plate and variant != "free" else None
+                dish_score = naming_score(names, plate) if plate and source != "free" else None
                 frame.append(
                     {
                         "dish_id": dish_id,

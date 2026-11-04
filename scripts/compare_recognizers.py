@@ -8,8 +8,9 @@ Variants:
 --splits gives other ways to split the food region among a list of names, stored as
 <split>:<source>, where --names-from says whose names: truth, or a variant already stored in --out.
   soft       each pixel to the name with the strongest SAM 3 instance evidence there
+  softnorm   the same after scaling each name's evidence to its peak in the food region
   semantic   each pixel to the name with the strongest SAM 3 semantic map there
-  assign     each food instance to the name with the most soft evidence over it
+  assign     food instances matched one to one with names by softnorm evidence, then the rest
 Every variant is segmented and measured on the Top-down Views, as the pipeline does. Nutrition5k
 Dishes take a perfect card, a lateral scale fitted to the depth sensor (docs/adr/0012), so mass
 follows from densities fitted on sensor volumes with nothing else fitted. OmniFood8K plates take
@@ -33,6 +34,7 @@ import numpy as np
 import torch
 from PIL import Image
 from scipy import ndimage
+from scipy.optimize import linear_sum_assignment
 
 from weighealthy.data.nutrition5k import (
     SENSOR_FOCAL_PX,
@@ -228,21 +230,35 @@ def name_scores(segmenter, view, names):
 def split_masks(region, instances, maps, names, mode) -> dict[str, np.ndarray]:
     """Give every pixel of the food region to one of the names.
 
-    soft and semantic take each pixel's highest-scoring name. assign gives each food instance,
-    highest score first, the name with the most soft evidence over it, and leaves pixels outside
-    every instance to soft.
+    soft and semantic take each pixel's highest-scoring name. softnorm first divides each name's
+    evidence by its peak in the food region, since the recognizer says every name is there and
+    SAM 3's scores differ between prompts. assign gives each name its best food instance by
+    softnorm, matched one to one, then every other instance to its best name, and leaves pixels
+    outside every instance to softnorm.
     """
     if not names or not region.any():
         return {}
-    evidence = maps["semantic" if mode == "semantic" else "soft"]
+    if mode == "semantic":
+        evidence = maps["semantic"]
+    else:
+        evidence = maps["soft"]
+        if mode in ("softnorm", "assign"):
+            peak = evidence[:, region].max(axis=1)
+            evidence = evidence / np.maximum(peak, 1e-6)[:, None, None]
     label = evidence.argmax(axis=0)
     if mode == "assign":
-        claimed = np.zeros(region.shape, dtype=bool)
+        units, claimed = [], np.zeros(region.shape, dtype=bool)
         for mask in instances:
             mask = mask & region & ~claimed
-            if mask.any():
-                label[mask] = int(evidence[:, mask].mean(axis=1).argmax())
+            if mask.sum() >= MIN_INSTANCE_SHARE * mask.size:
+                units.append(mask)
                 claimed |= mask
+        if units:
+            affinity = np.stack([evidence[:, unit].mean(axis=1) for unit in units])
+            rows, columns = linear_sum_assignment(-affinity)
+            owner = dict(zip(rows.tolist(), columns.tolist(), strict=True))
+            for index, unit in enumerate(units):
+                label[unit] = owner.get(index, int(affinity[index].argmax()))
     return {name: region & (label == index) for index, name in enumerate(names)}
 
 
@@ -274,7 +290,9 @@ def main() -> None:
     parser.add_argument("--shards", type=int, default=1)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--dish-list", type=Path, help="Run these Dish IDs instead.")
-    parser.add_argument("--splits", default="", help="Comma list of soft, semantic, assign.")
+    parser.add_argument(
+        "--splits", default="", help="Comma list of soft, softnorm, semantic, assign."
+    )
     parser.add_argument("--names-from", default="truth", help="Comma list of name sources.")
     args = parser.parse_args()
 

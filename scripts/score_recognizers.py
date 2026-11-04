@@ -23,6 +23,7 @@ import pandas as pd
 from weighealthy.data.nutrition5k import Nutrition5k
 from weighealthy.data.omnifood8k import OmniFood8K, dish_entries, dish_names
 from weighealthy.estimation.food_table import FoodTable
+from weighealthy.evaluation.metrics import split_error
 from weighealthy.experiments.calibration import fit_item_densities, lad_factor
 from weighealthy.experiments.recognition import naming_score, plate_dishes, visible_items
 from weighealthy.experiments.runner import load_records
@@ -135,8 +136,11 @@ def main() -> None:
     summary = {}
     pd.set_option("display.width", 250)
     for dataset, dishes in rows.items():
-        base = [v for v in ORDER if any(v in d["variants"] for d in dishes.values())]
-        with_dish = [f"{v}+dish" for v in base if v != "free"] if dish_density else []
+        present = {v for d in dishes.values() for v in d["variants"]}
+        base = [v for v in ORDER if v in present] + sorted(present - set(ORDER))
+        with_dish = (
+            [f"{v}+dish" for v in base if v in ORDER and v != "free"] if dish_density else []
+        )
         if dataset != "omnifood8k":
             with_dish = []
         variants = base + with_dish
@@ -153,9 +157,13 @@ def main() -> None:
                 names = found["names"] if found else []
                 volumes = found["volumes"] if found else {}
                 if variant.endswith("+dish"):
-                    mass = sum(v * dish_density.get(n, typical) for n, v in volumes.items())
+                    masses = {n: v * dish_density.get(n, typical) for n, v in volumes.items()}
                 else:
-                    mass = sum(v * density(item_of(n)) for n, v in volumes.items())
+                    masses = {n: v * density(item_of(n)) for n, v in volumes.items()}
+                mass = sum(masses.values())
+                item_masses: dict[str, float] = defaultdict(float)
+                for n, grams in masses.items():
+                    item_masses[item_of(n)] += grams
                 score = (
                     naming_score({item_of(n) for n in names}, truth_items) if truth_items else None
                 )
@@ -174,6 +182,12 @@ def main() -> None:
                         "dish_main": dish_score.main_named if dish_score else np.nan,
                         "dish_recall": dish_score.mass_recall if dish_score else np.nan,
                         "dish_precision": dish_score.precision if dish_score else np.nan,
+                        "split_error": split_error(item_masses, truth_items)
+                        if truth_items
+                        else np.nan,
+                        "dish_split": split_error(masses, plate)
+                        if plate and source.split(":")[-1] != "free" and source != "free"
+                        else np.nan,
                         "single": bool(truth_items)
                         and max(truth_items.values()) >= 0.8 * label.mass_g,
                     }
@@ -201,12 +215,14 @@ def main() -> None:
                 "mass recall": f"{np.nanmean(part.recall):.2f}",
                 "precision": f"{np.nanmean(part.precision):.2f}",
                 "names per Dish": round(part.n_names.mean(), 1),
+                "split error": f"{np.nanmean(part.split_error):.3f}",
             }
             if part.dish_main.notna().any():
                 table_rows[variant] |= {
                     "dish main": f"{np.nanmean(part.dish_main.astype(float)):.0%}",
                     "dish recall": f"{np.nanmean(part.dish_recall):.2f}",
                     "dish precision": f"{np.nanmean(part.dish_precision):.2f}",
+                    "dish split": f"{np.nanmean(part.dish_split):.3f}",
                 }
         result = pd.DataFrame(table_rows).T
         print(f"\n== {dataset}: {frame.dish_id.nunique()} Dishes")
@@ -229,11 +245,15 @@ def main() -> None:
         wide = frame.pivot(index="dish_id", columns="variant", values="mass")
         true = frame.groupby("dish_id").true.first()
         errors = {v: (wide[v] - true).abs().to_numpy() for v in variants}
-        pairs = [(v, "free") for v in variants if v != "free"] + [
-            ("tuned", "menu"),
-            ("tuned-instances", "instances"),
-            ("instances", "menu"),
-        ]
+        pairs = (
+            [(v, v.split(":")[1]) for v in variants if ":" in v]
+            + [(v, "free") for v in variants if v != "free"]
+            + [
+                ("tuned", "menu"),
+                ("tuned-instances", "instances"),
+                ("instances", "menu"),
+            ]
+        )
         for a, b in pairs:
             if a in errors and b in errors:
                 print(f"MAE {a} minus {b}: {paired_ci(errors[a], errors[b])}")

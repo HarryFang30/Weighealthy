@@ -22,8 +22,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- Segmentation: `segmenter.split: softnorm` gives every pixel of the food region to the name with the most SAM 3 evidence there, scaled to that name's peak, instead of keeping detections above a score and filling the rest from the nearest. The capture configurations use it. On validation it cuts the mass placed on the wrong OmniFood8K dish from 0.364 to 0.188 of a plate; see [ADR 0014](docs/adr/0014-split-the-food-region-by-scaled-evidence.md). `scripts/score_recognizers.py` reports the split error food by food, with the definition `evaluate` uses for its group split.
-
+- Segmentation: `segmenter.split: softnorm` gives every pixel of the food region to the name with the most SAM 3 evidence there, scaled to that name's peak, instead of keeping detections above a score and filling the rest from the nearest. The capture configurations use it. On validation it cuts the mass placed on the wrong OmniFood8K dish from 0.364 to 0.188 of a plate, and on the test split from 0.553 to 0.300, with mass error 1.6 to 2.0 g lower; see [ADR 0014](docs/adr/0014-split-the-food-region-by-scaled-evidence.md). `scripts/score_recognizers.py` reports the split error food by food, with the definition `evaluate` uses for its group split.
 - Calibration recomputes Food Item masses with Effective Density, not only the Dish totals.
 - Points with zero confidence, which mark missing sensor readings, are no longer collected.
 - MCard: the card is measured from sub-pixel corners cast onto its plane instead of the spread of its points, and a card cut off by the frame is rejected. Segmentation keeps the strongest card detection above a score of 0.1, since a capture holds one card.
@@ -31,6 +30,10 @@ All notable changes to this project are documented here. The format follows
 - Support Surface: a flat support drops below a raised rim to the floor seen within 2 cm of the food, and a curved one stops at the lowest point seen instead of continuing below it. On the validation split, VGGT-Omega's measured-only mass error falls from 65.5 to 59.2 g; see [ADR 0008](docs/adr/0008-rest-the-support-on-the-floor-beside-the-food.md).
 - Food and Vessel are measured on the Top-down View's points when it shows food; side Views still shape the Reconstruction. With a true scale, nine-View Food Volume fell from 1.46 to 0.97 times the depth sensor's on the validation split; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md).
 - Capture configurations use densities fitted on the depth sensor's Food Volumes, packaged as `resources/sensor_densities.json` and chosen by `estimation.densities: sensor`, instead of literature densities. On ADR 0011's 74 pasted-card Dishes, `capture_mcard.yaml`'s mass error falls from 40.3 to 26.4 g, and `capture_mcard_single.yaml` shows no clear change. With a perfect card on all 215 validation Dishes, it falls from 61.6 to 50.0 g.
+
+### Fixed
+
+- Segmentation: a food name longer than the 32 tokens SAM 3's text encoder reads loses words from the end instead of failing the Dish.
 
 ## [0.2.0] - 2026-11-02
 

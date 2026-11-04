@@ -90,3 +90,27 @@ def exclusive_food_masks(candidates: Mapping[str, ScoredMask]) -> dict[str, np.n
         result[name] = mask
         claimed = mask if claimed is None else claimed | mask
     return {name: result[name] for name in candidates}
+
+
+# A name with no evidence anywhere in the food region keeps this floor instead of its peak, so its
+# noise is not scaled up to full evidence.
+MIN_EVIDENCE_PEAK = 1e-6
+
+
+def split_by_evidence(
+    food_region: np.ndarray, evidence: np.ndarray, food_names: Sequence[str]
+) -> dict[str, np.ndarray]:
+    """Give every pixel of the food region to the name with the most evidence there.
+
+    evidence holds one map per name, shape (len(food_names), H, W), such as a segmenter's instance
+    score times mask probability. Each map is first scaled to its peak inside the food region: the
+    recognizer says every name is there, and a segmenter's scores differ between prompts, so a
+    name that scores low everywhere still claims the region where it scores best. See
+    docs/adr/0014.
+    """
+    if not food_names or not food_region.any():
+        return {}
+    peak = evidence[:, food_region].max(axis=1)
+    scaled = evidence / np.maximum(peak, MIN_EVIDENCE_PEAK)[:, None, None]
+    owner = scaled.argmax(axis=0)
+    return {name: food_region & (owner == index) for index, name in enumerate(food_names)}

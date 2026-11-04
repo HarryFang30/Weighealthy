@@ -70,7 +70,9 @@ def build_pipeline(
         reconstructor = KnownFocalLength(reconstructor)
     return Pipeline(
         recognizer=recognizer,
-        segmenter=Sam3Segmenter(config.segmenter.model, device, config.segmenter.threshold),
+        segmenter=Sam3Segmenter(
+            config.segmenter.model, device, config.segmenter.threshold, config.segmenter.split
+        ),
         reconstructor=reconstructor,
         anchor=build_anchor(config.scale),
         table=FoodTable.load(config.estimation.densities),
@@ -79,7 +81,7 @@ def build_pipeline(
         find_card=config.scale.anchor == "card",
         cache=StageCache(cache_dir) if cache_dir else NoCache(),
         recognizer_key=recognizer_key,
-        segmenter_key=config.segmenter.model_dump_json(),
+        segmenter_key=config.segmenter.cache_key(),
         direct=direct,
         direct_key=config.model_dump_json(include={"recognizer": {"model"}, "direct": True}),
     )

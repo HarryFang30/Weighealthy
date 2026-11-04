@@ -58,6 +58,7 @@ from weighealthy.recognition.menu import MenuItems, MenuRecognizer, match_menu
 from weighealthy.reconstruction import build_reconstructor
 from weighealthy.reconstruction.geometry import resample_to_view
 from weighealthy.scale import CameraHeightAnchor
+from weighealthy.segmentation.base import split_by_evidence
 
 RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "/workspace/runs"))
 DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
@@ -238,6 +239,8 @@ def split_masks(region, instances, maps, names, mode) -> dict[str, np.ndarray]:
     """
     if not names or not region.any():
         return {}
+    if mode == "softnorm":
+        return split_by_evidence(region, maps["soft"], names)
     if mode == "semantic":
         evidence = maps["semantic"]
     else:
@@ -368,7 +371,7 @@ def main() -> None:
     workdir = args.out / "crops" / f"{args.dataset}.{args.shard}"
     workdir.mkdir(parents=True, exist_ok=True)
     recognizer_key = config.recognizer.model_dump_json()
-    segmenter_key = config.segmenter.model_dump_json()
+    segmenter_key = config.segmenter.cache_key()
     quantile = config.estimation.confidence_quantile
 
     with open(output, "a") as handle:

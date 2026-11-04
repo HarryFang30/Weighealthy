@@ -77,7 +77,7 @@ def main() -> None:
     segmenter = Sam3Segmenter(str(args.models / "sam3"), "cuda")
     omega = build_reconstructor("vggt_omega", str(args.models / "VGGT-Omega/vggt_omega_1b_512.pt"))
     vggt = build_reconstructor("vggt", str(args.models / "VGGT-1B"))
-    keys = (config.recognizer.model_dump_json(), config.segmenter.model_dump_json())
+    keys = (config.recognizer.model_dump_json(), config.segmenter.cache_key())
     rng = np.random.default_rng(0)
     args.output.mkdir(parents=True, exist_ok=True)
 

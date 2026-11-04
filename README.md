@@ -274,13 +274,13 @@ Each module sits behind a small interface, so models can be swapped through conf
 |---|---|
 | [`domain.py`](src/weighealthy/domain.py) | Core types shared by every stage |
 | [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; OmniFood8K plates; self-captured Dishes with their EXIF focal length; Scan Chains |
-| [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching |
+| [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching, recognition from a Menu and its training examples |
 | [`segmentation/`](src/weighealthy/segmentation) | `Segmenter` interface, SAM 3 model, Food Mask merging |
 | [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, the depth sensor for diagnosis, image preparation, camera geometry, focal length correction |
 | [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard (measured by its corners), Rig, camera-height, model-metric and fallback anchors |
 | [`estimation/`](src/weighealthy/estimation) | Labeled points, Support Surface, Food Volume, Food Table, nutrition |
 | [`pipeline/`](src/weighealthy/pipeline) | Configuration, stage orchestration, stage cache |
-| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark |
+| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark, recognition scores |
 | [`evaluation/`](src/weighealthy/evaluation) | Metrics, per-food scores, paired comparison, result tables |
 | [`baselines/`](src/weighealthy/baselines) | Hand-run baseline kit and direct vision-language baseline |
 | [`viz/`](src/weighealthy/viz) | Teaser-style overlay and result panel |

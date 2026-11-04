@@ -191,7 +191,7 @@ def fit_scale_factor(
     if len(measured) < MIN_CALIBRATION_DISHES:
         raise ValueError(f"A factor needs successful Estimates; these Dishes have {len(measured)}.")
     factors = {
-        field: _lad_factor(
+        field: lad_factor(
             [record[field] for record in measured],
             [getattr(labels[record["dish_id"]], field) for record in measured],
         )
@@ -202,7 +202,7 @@ def fit_scale_factor(
     )
 
 
-def _lad_factor(predicted: list[float], truth: list[float]) -> float:
+def lad_factor(predicted: list[float], truth: list[float]) -> float:
     """Fit truth = factor * predicted by least absolute deviation: a weighted median of ratios."""
     predicted, truth = np.asarray(predicted), np.asarray(truth)
     keep = predicted > 0

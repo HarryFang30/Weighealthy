@@ -23,7 +23,7 @@ import pandas as pd
 from weighealthy.data.nutrition5k import Nutrition5k
 from weighealthy.data.omnifood8k import OmniFood8K, dish_entries, dish_names
 from weighealthy.estimation.food_table import FoodTable
-from weighealthy.experiments.calibration import fit_item_densities
+from weighealthy.experiments.calibration import fit_item_densities, lad_factor
 from weighealthy.experiments.recognition import naming_score, plate_dishes, visible_items
 from weighealthy.experiments.runner import load_records
 from weighealthy.recognition.menu import MenuItems
@@ -67,15 +67,6 @@ def fit_dish_densities(run_dir: Path, labels, names_of) -> dict[str, float]:
         for name, values in samples.items()
         if len(values) >= MIN_DISH_SAMPLES
     }
-
-
-def lad_factor(predicted: np.ndarray, truth: np.ndarray) -> float:
-    """The factor f minimizing sum |f * predicted - truth|: a weighted median of the ratios."""
-    keep = predicted > 0
-    ratios, weights = truth[keep] / predicted[keep], predicted[keep]
-    order = np.argsort(ratios)
-    cumulative = np.cumsum(weights[order])
-    return float(ratios[order][np.searchsorted(cumulative, cumulative[-1] / 2)])
 
 
 def mass_metrics(estimate: np.ndarray, truth: np.ndarray) -> dict:
@@ -193,7 +184,7 @@ def main() -> None:
             frame["split"] = np.where(frame.dish_id.isin(calibration), "calibration", "validation")
             for variant in variants:
                 part = frame[(frame.variant == variant) & (frame.split == "calibration")]
-                factor = lad_factor(part.mass.to_numpy(), part.true.to_numpy())
+                factor = lad_factor(part.mass.tolist(), part.true.tolist())
                 frame.loc[frame.variant == variant, "mass"] *= factor
                 print(
                     f"{dataset} {variant}: factor {factor:.3f} from {len(part)} calibration plates"

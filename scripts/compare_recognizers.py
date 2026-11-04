@@ -356,7 +356,10 @@ def main() -> None:
         for path in sorted(folder.glob(f"{args.dataset}*.jsonl")):
             for line in path.read_text().splitlines():
                 previous = json.loads(line)
-                named = previous.get("variants") or {previous["variant"]: previous}
+                if "variants" in previous:
+                    named = previous["variants"]
+                else:
+                    named = {previous["variant"]: previous}
                 for variant, found in named.items():
                     stored.setdefault(previous["dish_id"], {})[variant] = found["names"]
     output = args.out / f"{args.dataset}.{tag}.{args.shard}.jsonl"

@@ -10,7 +10,22 @@ So recognition now chooses from a Menu (`recognition/menu.py`):
 
 ## Results
 
-RESULTS_PLACEHOLDER
+Every recognizer was measured on the same Reconstruction of each Dish with `scripts/compare_recognizers.py`, segmented and measured on the Top-down Views as the pipeline does. Nutrition5k Dishes carry a perfect card (ADR 0012), so mass uses one density table, fitted per Menu Item on the depth sensor's volumes of the fit Dishes, with nothing else fitted. OmniFood8K plates get one factor per recognizer, fitted on the 100 calibration samples, and are scored on the 400 validation samples. "Main named" is the share of Dishes whose heaviest visible food was named, at the level of Menu Items.
+
+| Recognizer | Nutrition5k mass | Median error | Main named | OmniFood8K mass | Median error | Main named |
+|---|---|---|---|---|---|---|
+| Free naming, as shipped | 50.9 g | 15.3% | 71% | 40.1 g | 17.8% | 68% |
+| Choosing from the Menu | 60.3 g | 15.8% | 76% | 38.9 g | 16.6% | 73% |
+| TUNED_ROW
+| INSTANCES_ROW
+| True visible foods | 55.8 g | 15.8% | 100% | 40.4 g | 17.8% | 100% |
+| One density for every food | 70.4 g | 28.1% | | 44.7 g | 20.5% | |
+
+Against free naming, the Menu cost 9.4 g on Nutrition5k (95% CI 0.8 to 19.4) and saved 1.2 g on OmniFood8K (-1.3 to 3.9). True names cost 4.9 g (-1.7 to 11.4) and 0.2 g (-2.2 to 2.6). So naming the right food did not lower mass error, although knowing roughly what the food is did: one density for every food is 19.5 g worse on Nutrition5k.
+
+The split explains it. Even with the true names, SAM 3 gave less than 5 ml to 25% of the named foods on Nutrition5k and 33% on OmniFood8K, which held 22% and 28% of the true mass. Their volume went to a neighbor with another density. On one Dish, fish on greens got no volume and its 870 ml were measured as leafy greens at 0.09 g/ml, for 77 g against 355 g. Free names fail as often (31% and 27%), but they name what Qwen saw, and their food groups are right 77% and 84% of the time, which is what the density mostly depends on.
+
+Finer densities make the split's errors larger. One density per OmniFood8K dish, fitted on 1,500 training plates measured under their true names, raised the error to 49.4 g with true names and 59.6 g with Menu answers, 9.3 g (5.2 to 13.5) and 19.5 g (12.4 to 27.0) worse than free naming with one factor.
 
 ## Consequences
 

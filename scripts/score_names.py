@@ -50,7 +50,7 @@ def main() -> None:
         for line in path.read_text().splitlines():
             row = json.loads(line)
             answers[row["variant"]][row["dish_id"]] = row["names"]
-    results = {}
+    results, frames = {}, {}
     for variant, named in answers.items():
         rows = []
         for dish_id, names in named.items():
@@ -70,8 +70,9 @@ def main() -> None:
                     "dish precision": dish.precision,
                     "plate exact": set(names) == set(plate),
                 }
-            rows.append(row)
-        frame = pd.DataFrame(rows).astype(float)
+            rows.append({"dish_id": dish_id, **row})
+        frame = pd.DataFrame(rows).set_index("dish_id").astype(float)
+        frames[variant] = frame
         results[variant] = {"plates": len(frame)} | {
             key: round(float(np.nanmean(frame[key])), 3) for key in frame.columns
         }
@@ -79,6 +80,18 @@ def main() -> None:
         v for v in results if v not in ("free", "menu", "tuned")
     ]
     print(pd.DataFrame(results).T.loc[order].to_markdown())
+    rng = np.random.default_rng(0)
+    for a, b in (("tuned", "menu"), ("menu", "free"), ("tuned", "free")):
+        if a not in frames or b not in frames:
+            continue
+        for key in ("main", "dish main"):
+            if key not in frames[a] or key not in frames[b]:
+                continue
+            both = frames[a][[key]].join(frames[b][[key]], rsuffix="_b").dropna()
+            diff = (both[key] - both[f"{key}_b"]).to_numpy()
+            draws = diff[rng.integers(0, len(diff), (4000, len(diff)))].mean(axis=1)
+            low, high = np.percentile(draws, [2.5, 97.5])
+            print(f"{key}, {a} minus {b}: {diff.mean():+.3f} (95% CI {low:+.3f} to {high:+.3f})")
     (args.names / f"summary_{args.split}.json").write_text(json.dumps(results, indent=1))
 
 

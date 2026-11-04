@@ -3,8 +3,10 @@
 Mass uses densities fitted per Menu Item on the depth sensor's volumes of the Nutrition5k fit
 Dishes, so every recognizer is measured with one density table. Nutrition5k Dishes carry a
 perfect card and nothing else is fitted. OmniFood8K plates get one factor per recognizer, fitted
-on configs/omnifood8k_calibration.txt and applied to the 400 in configs/omnifood8k_validation.txt.
-A Dish whose recognizer failed or named nothing counts as 0 g.
+on configs/omnifood8k_calibration.txt and applied to every other plate in the run: the 400 in
+configs/omnifood8k_validation.txt, or the test split in a run over it. A Dish whose recognizer
+failed or named nothing counts as 0 g. Variants named split:names are also compared with the
+text split on the same names.
 
     python scripts/score_recognizers.py --runs /workspace/runs/recognition/compare
 """
@@ -81,12 +83,12 @@ def mass_metrics(estimate: np.ndarray, truth: np.ndarray) -> dict:
     }
 
 
-def paired_ci(a: np.ndarray, b: np.ndarray, seed: int = 0) -> str:
+def paired_ci(a: np.ndarray, b: np.ndarray, unit: str = " g", digits: int = 1) -> str:
     """Mean of a - b with a 95% bootstrap interval."""
     d = a - b
-    draws = d[np.random.default_rng(seed).integers(0, len(d), (4000, len(d)))].mean(axis=1)
+    draws = d[np.random.default_rng(0).integers(0, len(d), (4000, len(d)))].mean(axis=1)
     low, high = np.percentile(draws, [2.5, 97.5])
-    return f"{d.mean():+.1f} g ({low:+.1f} to {high:+.1f})"
+    return f"{d.mean():+.{digits}f}{unit} ({low:+.{digits}f} to {high:+.{digits}f})"
 
 
 def main() -> None:
@@ -247,6 +249,7 @@ def main() -> None:
         errors = {v: (wide[v] - true).abs().to_numpy() for v in variants}
         pairs = (
             [(v, v.split(":")[1]) for v in variants if ":" in v]
+            + [(v, f"text:{v.split(':')[1]}") for v in variants if ":" in v]
             + [(v, "free") for v in variants if v != "free"]
             + [
                 ("tuned", "menu"),
@@ -255,8 +258,18 @@ def main() -> None:
             ]
         )
         for a, b in pairs:
-            if a in errors and b in errors:
+            if a in errors and b in errors and a != b:
                 print(f"MAE {a} minus {b}: {paired_ci(errors[a], errors[b])}")
+        for column in ("split_error", "dish_split"):
+            shares = frame.pivot(index="dish_id", columns="variant", values=column)
+            for a, b in pairs:
+                if a in shares and b in shares and a != b:
+                    both = shares[[a, b]].dropna()
+                    if len(both):
+                        difference = paired_ci(
+                            both[a].to_numpy(), both[b].to_numpy(), unit="", digits=3
+                        )
+                        print(f"{column} {a} minus {b}: {difference}")
         summary[dataset] = {"variants": table_rows, "dishes": int(frame.dish_id.nunique())}
         frame.to_csv(args.runs / f"{dataset}.scores.csv", index=False)
     (args.runs / "summary.json").write_text(json.dumps(summary, indent=1, default=str))

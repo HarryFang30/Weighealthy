@@ -197,6 +197,8 @@ With true-size cards pasted onto 95 Nutrition5k validation photos, the card give
 
 Both capture configurations take those sensor-fitted densities (`estimation.densities: sensor`), because the card gives food its true size. On the 74 pasted-card Dishes of ADR 0011's table, `capture_mcard.yaml`'s geometry has a mass error of 26.4 g with them against 40.3 g with literature densities (-13.9 g, 95% CI -21.7 to -7.2), and its median Dish is off by 16% against 26%. For `capture_mcard_single.yaml` the difference is not clear (+5.4 g, -5.9 to 20.3), since VGGT-1B's single View reads food too large, so use `capture_mcard.yaml` when accuracy matters. With a perfect card on all 215 validation Dishes, the sensor-fitted densities give 50.0 g against 61.6 g. Foods that Nutrition5k serves in bowls, such as yogurt, oatmeal and cottage cheese, reach the densities' cap of 1.6 g/ml, because the bowl hides much of their volume, so their mass in another bowl is unreliable.
 
+They also split the food region by `segmenter.split: softnorm`, which gives each pixel to the food with the most scaled SAM 3 evidence, so a food the text prompt scores weakly keeps its own region instead of losing it to a neighbor. On plates of several dishes this matters most; see [ADR 0014](docs/adr/0014-split-the-food-region-by-scaled-evidence.md).
+
 To score many Dishes, add `captures/labels.csv` with the columns `dish_id,mass_g,energy_kcal`, weighing each Dish on a kitchen scale:
 
 ```bash

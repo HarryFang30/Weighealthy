@@ -89,6 +89,19 @@ With nothing fitted, the scale comes from the cameras' quoted height of 50 cm an
 
 Energy does not carry over: these dishes hold 1.70 kcal/g at the median, against 0.99 kcal/g from the Food Table, whose Nutrition5k ingredients leave out the oil of Chinese cooking.
 
+### Recognition from a Menu
+
+Recognition can also choose each food from a Menu: Vocabulary entries that are one food in one form share a Menu Item, and each OmniFood8K dish is an item of its own. A LoRA fine-tune of Qwen3.5-4B, trained for one pass on 5,039 OmniFood8K training plates and 1,989 Nutrition5k fit Dishes (`scripts/train_menu_recognizer.py`), learns to choose. It settles naming but not mass:
+
+| Recognizer | Main food named, OmniFood8K test | Mass, Nutrition5k validation | Mass, OmniFood8K validation |
+|---|---|---|---|
+| Free naming, as shipped | 44.2% | 50.9 g | 40.1 g |
+| Choosing from the Menu | 54.2% | 60.3 g | 38.9 g |
+| Choosing from the Menu, fine-tuned | **94.3%** | 57.6 g | 39.0 g |
+| True visible foods | 100% | 55.8 g | 40.4 g |
+
+On the 2,351 OmniFood8K test plates, the fine-tuned model names the exact main dish on 91.8%, against 32.3% before fine-tuning. Mass here comes from one Reconstruction per Dish, a perfect card on Nutrition5k and one factor on OmniFood8K, with one density per Menu Item, so it differs from the tables above. Even true names leave mass error where it was: SAM 3 gives less than 5 ml to a quarter to a third of the named foods, and their volume is measured at a neighbor's density. So work on mass goes to the split between foods; see [ADR 0013](docs/adr/0013-name-foods-from-a-menu.md). The OmniFood8K test split has been used once, for naming only.
+
 ### Context and remaining errors
 
 The Nutrition5k paper trains networks on its own training Dishes. From the overhead RGB image it reports 40.4 g (18.8%) and 70.6 kcal (26.1%), and 29.4 g (13.7%) and 41.3 kcal (16.5%) when it also reads the depth sensor. This pipeline fits only the calibration on Nutrition5k.
@@ -118,6 +131,8 @@ pip install -r requirements.txt -e .
 ```
 
 `requirements-benchmark.txt` adds the models that only the benchmark uses. Its first lines show one more command for Depth Anything 3.
+
+`requirements-train.txt` adds what fine-tuning and scoring the Menu recognizer need; see [ADR 0013](docs/adr/0013-name-foods-from-a-menu.md).
 
 ### Model weights
 
@@ -274,13 +289,13 @@ Each module sits behind a small interface, so models can be swapped through conf
 |---|---|
 | [`domain.py`](src/weighealthy/domain.py) | Core types shared by every stage |
 | [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; OmniFood8K plates; self-captured Dishes with their EXIF focal length; Scan Chains |
-| [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching |
+| [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching, recognition from a Menu and its training examples |
 | [`segmentation/`](src/weighealthy/segmentation) | `Segmenter` interface, SAM 3 model, Food Mask merging |
 | [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, the depth sensor for diagnosis, image preparation, camera geometry, focal length correction |
 | [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard (measured by its corners), Rig, camera-height, model-metric and fallback anchors |
 | [`estimation/`](src/weighealthy/estimation) | Labeled points, Support Surface, Food Volume, Food Table, nutrition |
 | [`pipeline/`](src/weighealthy/pipeline) | Configuration, stage orchestration, stage cache |
-| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark |
+| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark, recognition scores |
 | [`evaluation/`](src/weighealthy/evaluation) | Metrics, per-food scores, paired comparison, result tables |
 | [`baselines/`](src/weighealthy/baselines) | Hand-run baseline kit and direct vision-language baseline |
 | [`viz/`](src/weighealthy/viz) | Teaser-style overlay and result panel |

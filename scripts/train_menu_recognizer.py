@@ -73,9 +73,14 @@ def nutrition5k_examples() -> list[MenuExample]:
     examples = []
     for record in load_records(runs[0]):
         truth = visible_items(labels[record["dish_id"]], items, table)
-        if truth:
+        if not truth:
+            continue
+        try:
             dish = dataset.dish(record["dish_id"], spec, RUNS / "nutrition5k/views")
-            examples.append(_example(dish, tuple(truth), menu))
+        except ValueError as error:  # a side video with no usable frames
+            print(f"Skipping {record['dish_id']}: {error}", flush=True)
+            continue
+        examples.append(_example(dish, tuple(truth), menu))
     return examples
 
 
@@ -174,8 +179,7 @@ def main() -> None:
     device = next(model.parameters()).device
     order: list[int] = []
     start = time.time()
-    running, update, seen = 0.0, 0, 0
-    log = open(args.out / "log.jsonl", "a")
+    running, update = 0.0, 0
     model.train()
     for step in range(total):
         if not order:
@@ -187,8 +191,7 @@ def main() -> None:
         loss = model(**batch).loss / args.accumulate
         loss.backward()
         running += loss.item()
-        seen += 1
-        if seen % args.accumulate == 0 or step == total - 1:
+        if (step + 1) % args.accumulate == 0 or step == total - 1:
             for group in optimizer.param_groups:
                 group["lr"] = lr_at(update)
             torch.nn.utils.clip_grad_norm_(trainable, 1.0)
@@ -204,8 +207,8 @@ def main() -> None:
                     "minutes": (time.time() - start) / 60,
                 }
                 print(json.dumps(entry), flush=True)
-                log.write(json.dumps(entry) + "\n")
-                log.flush()
+                with open(args.out / "log.jsonl", "a") as log:
+                    log.write(json.dumps(entry) + "\n")
                 running = 0.0
         if (step + 1) % len(examples) == 0:
             model.save_pretrained(args.out / "adapter")

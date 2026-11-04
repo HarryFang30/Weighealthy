@@ -20,7 +20,7 @@ EXTRA_ITEMS = 5
 
 @dataclass(frozen=True)
 class MenuExample:
-    """One plate: its Views (Top-down first), the true Menu Items, and the full Menu they come from."""
+    """One plate: its Views, the true Menu Items, and the full Menu they come from."""
 
     dish_id: str
     top_views: tuple[str, ...]

@@ -114,3 +114,16 @@ def split_by_evidence(
     scaled = evidence / np.maximum(peak, MIN_EVIDENCE_PEAK)[:, None, None]
     owner = scaled.argmax(axis=0)
     return {name: food_region & (owner == index) for index, name in enumerate(food_names)}
+
+
+# SAM 3's text encoder is CLIP's, which reads at most 32 tokens with its start and end tokens, and
+# its processor does not truncate.
+MAX_PROMPT_TOKENS = 32
+
+
+def fit_prompt(tokenizer, prompt: str, limit: int = MAX_PROMPT_TOKENS) -> str:
+    """Drop words from the end of a prompt until the tokenizer fits it in limit tokens."""
+    words = prompt.split()
+    while len(words) > 1 and len(tokenizer(" ".join(words))["input_ids"]) > limit:
+        words.pop()
+    return " ".join(words)

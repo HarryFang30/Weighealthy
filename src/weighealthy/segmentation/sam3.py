@@ -16,6 +16,7 @@ from transformers import Sam3Model, Sam3Processor
 
 from weighealthy.domain import View, ViewMasks
 from weighealthy.segmentation.base import (
+    fit_prompt,
     food_masks_in_region,
     merge_instances,
     split_by_evidence,
@@ -54,7 +55,8 @@ class Sam3Segmenter:
         original_sizes = inputs.get("original_sizes").tolist()
 
         def run(prompt: str):
-            text_inputs = self._processor(text=prompt, return_tensors="pt").to(self._device)
+            text = fit_prompt(self._processor.tokenizer, prompt)
+            text_inputs = self._processor(text=text, return_tensors="pt").to(self._device)
             return self._model(vision_embeds=vision_embeds, **text_inputs)
 
         def detect(prompt: str, threshold: float) -> tuple[np.ndarray, np.ndarray]:

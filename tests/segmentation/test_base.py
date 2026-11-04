@@ -3,6 +3,7 @@ import numpy as np
 from weighealthy.segmentation.base import (
     ScoredMask,
     exclusive_food_masks,
+    fit_prompt,
     food_masks_in_region,
     merge_instances,
     split_by_evidence,
@@ -134,3 +135,13 @@ def test_evidence_split_stays_inside_the_food_region():
     assert masks["rice"].tolist() == [[True, False, False]]
     assert masks["egg"].tolist() == [[False, True, False]]
     assert split_by_evidence(np.zeros((1, 3), dtype=bool), evidence, ["rice", "egg"]) == {}
+
+
+def test_a_long_prompt_loses_words_from_the_end_until_it_fits():
+    def tokenizer(text):  # one token per word, plus start and end
+        return {"input_ids": [0] * (len(text.split()) + 2)}
+
+    long = "stir-fried green pepper with shredded potato and carrot"
+    assert fit_prompt(tokenizer, long, limit=6) == "stir-fried green pepper with"
+    assert fit_prompt(tokenizer, "rice", limit=6) == "rice"
+    assert fit_prompt(tokenizer, "one-very-long-word", limit=2) == "one-very-long-word"

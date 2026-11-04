@@ -60,7 +60,7 @@ from weighealthy.recognition.menu import MenuItems, MenuRecognizer, match_menu
 from weighealthy.reconstruction import build_reconstructor
 from weighealthy.reconstruction.geometry import resample_to_view
 from weighealthy.scale import CameraHeightAnchor
-from weighealthy.segmentation.base import split_by_evidence
+from weighealthy.segmentation.base import fit_prompt, split_by_evidence
 
 RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "/workspace/runs"))
 DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
@@ -125,7 +125,9 @@ def food_instances(segmenter, view):
         sizes = inputs.get("original_sizes").tolist()
 
         def detect(prompt: str) -> tuple[np.ndarray, np.ndarray]:
-            text = processor(text=prompt, return_tensors="pt").to(device)
+            text = processor(text=fit_prompt(processor.tokenizer, prompt), return_tensors="pt").to(
+                device
+            )
             result = processor.post_process_instance_segmentation(
                 model(vision_embeds=embeds, **text),
                 threshold=segmenter._threshold,
@@ -195,7 +197,10 @@ def name_scores(segmenter, view, names):
 
         def run(prompt: str):
             return model(
-                vision_embeds=embeds, **processor(text=prompt, return_tensors="pt").to(device)
+                vision_embeds=embeds,
+                **processor(text=fit_prompt(processor.tokenizer, prompt), return_tensors="pt").to(
+                    device
+                ),
             )
 
         def instances(outputs) -> tuple[np.ndarray, np.ndarray]:

@@ -1,9 +1,10 @@
 """Measure each Dish's foods with several recognizers on one Reconstruction.
 
 Variants:
-  free    the cached free-form names and masks of the shipped runs
-  menu    Qwen choosing from a Menu; --model picks the checkpoint and --menu-variant names it
-  truth   the visible foods from the labels, as an upper bound on naming
+  free       the cached free-form names and masks of the shipped runs
+  menu       Qwen choosing from a Menu; --model picks the checkpoint and --menu-variant names it
+  instances  SAM 3's food instances, each named from the Menu by Qwen from a crop around it
+  truth      the visible foods from the labels, as an upper bound on naming
 Every variant is segmented and measured on the Top-down Views, as the pipeline does. Nutrition5k
 Dishes take a perfect card, a lateral scale fitted to the depth sensor (docs/adr/0012), so mass
 follows from densities fitted on sensor volumes with nothing else fitted. OmniFood8K plates take
@@ -24,6 +25,9 @@ import traceback
 from pathlib import Path
 
 import numpy as np
+import torch
+from PIL import Image
+from scipy import ndimage
 
 from weighealthy.data.nutrition5k import (
     SENSOR_FOCAL_PX,
@@ -32,7 +36,7 @@ from weighealthy.data.nutrition5k import (
     load_sensor_depth,
 )
 from weighealthy.data.omnifood8k import OmniFood8K, dish_names
-from weighealthy.domain import Dish, ViewKind
+from weighealthy.domain import Dish, ViewKind, ViewMasks
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.estimation.points import collect_points
 from weighealthy.estimation.support import fit_dish_frame, fit_support_surface, settle_under_food
@@ -42,7 +46,8 @@ from weighealthy.experiments.reconstruction_benchmark import dish_region
 from weighealthy.experiments.runner import load_records
 from weighealthy.pipeline import PipelineConfig
 from weighealthy.pipeline.cache import StageCache, stage_key
-from weighealthy.recognition.menu import MenuItems, MenuRecognizer
+from weighealthy.recognition.base import RecognitionError, parse_food_list
+from weighealthy.recognition.menu import MenuItems, MenuRecognizer, match_menu
 from weighealthy.reconstruction import build_reconstructor
 from weighealthy.reconstruction.geometry import resample_to_view
 from weighealthy.scale import CameraHeightAnchor
@@ -64,6 +69,15 @@ SETTINGS = {
         "dish_lists": ["configs/omnifood8k_validation.txt", "configs/omnifood8k_calibration.txt"],
     },
 }
+
+
+CROP_PROMPT = """\
+This photo shows one food from a plate.
+Which food on this menu is it? Menu: {menu}.
+Answer only with JSON in this form: {{"foods": ["menu name"]}}"""
+# Instances smaller than this share of the image are left to their neighbors.
+MIN_INSTANCE_SHARE = 0.002
+CROP_MARGIN = 0.2
 
 
 class Missing(Exception):
@@ -91,6 +105,71 @@ def perfect_card_scale(top, sensor_full: np.ndarray) -> float:
     return float(model @ truth / (model @ model))
 
 
+def food_instances(segmenter, view):
+    """SAM 3's instances of "food" in a View, highest score first, and its Vessel mask."""
+    image = Image.open(view.path).convert("RGB")
+    processor, model, device = segmenter._processor, segmenter._model, segmenter._device
+    with torch.inference_mode():
+        inputs = processor(images=image, return_tensors="pt").to(device)
+        embeds = model.get_vision_features(pixel_values=inputs.pixel_values)
+        sizes = inputs.get("original_sizes").tolist()
+
+        def detect(prompt: str) -> tuple[np.ndarray, np.ndarray]:
+            text = processor(text=prompt, return_tensors="pt").to(device)
+            result = processor.post_process_instance_segmentation(
+                model(vision_embeds=embeds, **text),
+                threshold=segmenter._threshold,
+                mask_threshold=0.5,
+                target_sizes=sizes,
+            )[0]
+            return result["masks"].bool().cpu().numpy(), result["scores"].float().cpu().numpy()
+
+        masks, scores = detect("food")
+        vessels = [found.any(axis=0) for p in ("plate", "bowl") if len(found := detect(p)[0])]
+    order = np.argsort(-scores)
+    return image, masks[order], (np.logical_or.reduce(vessels) if vessels else None)
+
+
+def name_instances(chat, menu, image, masks, workdir: Path, tag: str) -> dict[str, np.ndarray]:
+    """Ask which Menu Item each instance is, from a crop around it; the rest of the food region
+    goes to the nearest named instance, as food_masks_in_region does for named prompts."""
+    prompt = CROP_PROMPT.format(menu="; ".join(menu))
+    claimed = np.zeros(masks.shape[1:], dtype=int)
+    names: list[str] = []
+    for rank, mask in enumerate(masks):
+        mask = mask & (claimed == 0)
+        if mask.sum() < MIN_INSTANCE_SHARE * mask.size:
+            continue
+        ys, xs = np.nonzero(mask)
+        dy = int((ys.max() - ys.min()) * CROP_MARGIN) + 8
+        dx = int((xs.max() - xs.min()) * CROP_MARGIN) + 8
+        box = (
+            max(0, xs.min() - dx),
+            max(0, ys.min() - dy),
+            min(image.width, xs.max() + dx),
+            min(image.height, ys.max() + dy),
+        )
+        path = workdir / f"{tag}_{rank}.jpg"
+        image.crop(box).save(path, quality=92)
+        try:
+            found = match_menu(parse_food_list(chat.ask([path], prompt, 64)), menu)
+        except RecognitionError:
+            found = []
+        if not found:
+            continue
+        if found[0] not in names:
+            names.append(found[0])
+        claimed[mask] = names.index(found[0]) + 1
+    if not names:
+        return {}
+    region = masks.any(axis=0)
+    nearest = ndimage.distance_transform_edt(
+        claimed == 0, return_distances=False, return_indices=True
+    )
+    owner = np.where(claimed > 0, claimed, claimed[tuple(nearest)])
+    return {name: region & (owner == index) for index, name in enumerate(names, start=1)}
+
+
 def measure(reconstruction, masks, scale, measured, quantile, cell_size_m) -> dict[str, float]:
     points = collect_points(reconstruction, masks, scale, quantile, measured)
     if not any(len(p) for p in points.foods.values()):
@@ -112,6 +191,7 @@ def main() -> None:
     parser.add_argument(
         "--menu-variant", default="menu", help="Name to store the menu answers under."
     )
+    parser.add_argument("--instances-variant", default="instances")
     parser.add_argument("--max-views", type=int, default=2)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--shard", type=int, default=0)
@@ -161,7 +241,8 @@ def main() -> None:
         dish_ids = sorted(set(args.dish_list.read_text().split()))
     dish_ids = dish_ids[args.shard :: args.shards][: args.limit]
     args.out.mkdir(parents=True, exist_ok=True)
-    tag = "-".join(v if v != "menu" else args.menu_variant for v in variants)
+    renamed = {"menu": args.menu_variant, "instances": args.instances_variant}
+    tag = "-".join(renamed.get(v, v) for v in variants)
     output = args.out / f"{args.dataset}.{tag}.{args.shard}.jsonl"
     done = set()
     if output.exists():
@@ -174,9 +255,12 @@ def main() -> None:
         config.reconstructor.name, config.reconstructor.model, device
     )
     segmenter = Sam3Segmenter(config.segmenter.model, device, config.segmenter.threshold)
-    recognizer = None
-    if "menu" in variants:
-        recognizer = MenuRecognizer(QwenChat(args.model, device), menu, args.max_views)
+    recognizer = chat = None
+    if "menu" in variants or "instances" in variants:
+        chat = QwenChat(args.model, device)
+        recognizer = MenuRecognizer(chat, menu, args.max_views)
+    workdir = args.out / "crops" / f"{args.dataset}.{args.shard}"
+    workdir.mkdir(parents=True, exist_ok=True)
     recognizer_key = config.recognizer.model_dump_json()
     segmenter_key = config.segmenter.model_dump_json()
     quantile = config.estimation.confidence_quantile
@@ -222,10 +306,19 @@ def main() -> None:
                 row["scale"] = scale
                 top_views = [view for view in dish.views if view.id in top_ids]
                 for variant in variants:
-                    name = variant if variant != "menu" else args.menu_variant
+                    name = renamed.get(variant, variant)
                     try:
                         if variant == "free":
                             names, masks = free_names, free_masks
+                        elif variant == "instances":
+                            masks, names = {}, []
+                            for view in top_views:
+                                image, found, vessel = food_instances(segmenter, view)
+                                foods = name_instances(
+                                    chat, menu, image, found, workdir, f"{dish_id}_{view.id}"
+                                )
+                                masks[view.id] = ViewMasks(foods=foods, vessel=vessel)
+                                names += [n for n in foods if n not in names]
                         else:
                             names = (
                                 recognizer.recognize(dish.views)

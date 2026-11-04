@@ -139,10 +139,24 @@ def main() -> None:
         "--max-steps", type=int, help="Stop after this many examples, for a timing check."
     )
     parser.add_argument("--seed", type=int, default=20261104)
+    parser.add_argument(
+        "--merge-only", action="store_true", help="Merge <out>/adapter into <out>/merged and stop."
+    )
     args = parser.parse_args()
 
-    from peft import LoraConfig, get_peft_model
+    from peft import LoraConfig, PeftModel, get_peft_model
     from transformers import AutoModelForMultimodalLM, AutoProcessor
+
+    if args.merge_only:
+        base = AutoModelForMultimodalLM.from_pretrained(
+            args.model, dtype=torch.bfloat16, device_map={"": 0}
+        )
+        merged = PeftModel.from_pretrained(base, args.out / "adapter").merge_and_unload()
+        merged.config.use_cache = True
+        merged.save_pretrained(args.out / "merged", safe_serialization=True)
+        AutoProcessor.from_pretrained(args.model).save_pretrained(args.out / "merged")
+        print("MERGE_DONE", flush=True)
+        return
 
     rng = random.Random(args.seed)
     torch.manual_seed(args.seed)

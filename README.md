@@ -75,7 +75,7 @@ Validation chose VGGT-Omega for nine photos: with calibration, its mass error wa
 
 ### Transfer to OmniFood8K
 
-[OmniFood8K](https://yudongjian.github.io/OmniFood8K-food/) photographs Chinese dishes on one plate with six cameras above the table and weighs each dish. The pipeline runs on it as it comes from Nutrition5k, with densities fitted on the depth sensor's volumes. These are 400 samples of its training split (`configs/omnifood8k_validation.txt`), with mean true values of 190 g and 304 kcal. Its test split has not been run.
+[OmniFood8K](https://yudongjian.github.io/OmniFood8K-food/) photographs Chinese dishes on one plate with six cameras above the table and weighs each dish. The pipeline runs on it as it comes from Nutrition5k, with densities fitted on the depth sensor's volumes. These are 400 samples of its training split (`configs/omnifood8k_validation.txt`), with mean true values of 190 g and 304 kcal. This table has not been run on its test split, which has been used only to compare recognizers and splits; see below.
 
 | Method | Fitted on OmniFood8K | Mass | Energy |
 |---|---|---|---|

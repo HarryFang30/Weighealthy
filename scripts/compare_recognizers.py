@@ -6,7 +6,9 @@ Variants:
   instances  SAM 3's food instances, each named from the Menu by Qwen from a crop around it
   truth      the visible foods from the labels, as an upper bound on naming
 --splits gives other ways to split the food region among a list of names, stored as
-<split>:<source>, where --names-from says whose names: truth, or a variant already stored in --out.
+<split>:<source>, where --names-from says whose names: truth, or a variant stored in --out or in
+a --names-dir written by name_plates.py.
+  text       the segmenter's own split by text prompts, as the pipeline does by default
   soft       each pixel to the name with the strongest SAM 3 instance evidence there
   softnorm   the same after scaling each name's evidence to its peak in the food region
   semantic   each pixel to the name with the strongest SAM 3 semantic map there
@@ -297,6 +299,9 @@ def main() -> None:
         "--splits", default="", help="Comma list of soft, softnorm, semantic, assign."
     )
     parser.add_argument("--names-from", default="truth", help="Comma list of name sources.")
+    parser.add_argument(
+        "--names-dir", type=Path, action="append", default=[], help="More stored names to read."
+    )
     args = parser.parse_args()
 
     from weighealthy.recognition.qwen import QwenChat
@@ -347,11 +352,13 @@ def main() -> None:
     if splits:
         tag = "-".join([*([tag] if tag else []), "splits", *splits, "from", *sources])
     stored: dict[str, dict[str, list[str]]] = {}
-    for path in sorted(args.out.glob(f"{args.dataset}.*.jsonl")):
-        for line in path.read_text().splitlines():
-            previous = json.loads(line)
-            for variant, found in previous["variants"].items():
-                stored.setdefault(previous["dish_id"], {})[variant] = found["names"]
+    for folder in (args.out, *args.names_dir):
+        for path in sorted(folder.glob(f"{args.dataset}*.jsonl")):
+            for line in path.read_text().splitlines():
+                previous = json.loads(line)
+                named = previous.get("variants") or {previous["variant"]: previous}
+                for variant, found in named.items():
+                    stored.setdefault(previous["dish_id"], {})[variant] = found["names"]
     output = args.out / f"{args.dataset}.{tag}.{args.shard}.jsonl"
     done = set()
     if output.exists():
@@ -404,9 +411,18 @@ def main() -> None:
                         top, load_sensor_depth(dataset.top_down_depth(dish_id))
                     )
                 else:
-                    # The camera height needs every View's masks to find the table.
+                    # The camera height needs every View's masks to find the table. Without the
+                    # shipped run's masks, segment every View with the first stored names.
+                    first_stored = next(
+                        (
+                            stored[dish_id][source]
+                            for source in sources
+                            if stored.get(dish_id, {}).get(source)
+                        ),
+                        None,
+                    )
                     scale_masks = free_masks or {
-                        view.id: segmenter.segment(view, truth_names(dish_id))
+                        view.id: segmenter.segment(view, first_stored or truth_names(dish_id))
                         for view in dish.views
                     }
                     scale = CameraHeightAnchor(config.scale.camera_height_m).meters_per_unit(
@@ -478,6 +494,10 @@ def main() -> None:
                             try:
                                 masks = {}
                                 for view_id, (region, found, maps, vessel) in evidence.items():
+                                    if split == "text":
+                                        view = next(v for v in top_views if v.id == view_id)
+                                        masks[view_id] = segmenter.segment(view, names)
+                                        continue
                                     chosen = {k: v[picked] for k, v in maps.items()}
                                     foods = split_masks(region, found, chosen, names, split)
                                     masks[view_id] = ViewMasks(foods=foods, vessel=vessel)

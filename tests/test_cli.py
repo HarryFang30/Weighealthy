@@ -181,7 +181,7 @@ def test_estimate_takes_given_foods_and_lists_each_food(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert seen["food_names"] == foods
     assert "180 g, 240 kcal" in result.output
-    assert "white rice (rice): 300 ml, 150 g" in result.output
+    assert "white rice -> rice: 300 ml x 0.50 g/ml = 150 g" in result.output
     assert "No volume measured for: scallions" in result.output
     assert "a typical density, for: century egg" in result.output
     assert (tmp_path / "out" / "breakdown.png").exists()

@@ -157,9 +157,10 @@ def estimate(
     typer.echo(f"{result.estimate.mass_g:.0f} g, {result.estimate.energy_kcal:.0f} kcal")
     for item in result.estimate.foods:
         name, entry = item.label.name, item.label.vocabulary_entry
+        density = item.mass_g / item.volume_ml
         typer.echo(
-            f"  {name if entry == name else f'{name} ({entry})'}: "
-            f"{item.volume_ml:.0f} ml, {item.mass_g:.0f} g"
+            f"  {name if entry == name else f'{name} -> {entry}'}: "
+            f"{item.volume_ml:.0f} ml x {density:.2f} g/ml = {item.mass_g:.0f} g"
         )
     measured = {item.label.name for item in result.estimate.foods}
     if missing := [label.name for label in result.labels if label.name not in measured]:

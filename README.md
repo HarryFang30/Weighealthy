@@ -165,9 +165,20 @@ captures/lunch/views/*.jpg       Side Views
 weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch
 ```
 
-This writes `breakdown.png` and `estimate.json`. Use `configs/capture_mcard_single.yaml` to estimate from `top.jpg` alone. The command stops with an error if it cannot measure the card. `--fallback-metric` uses a metric model's own scale instead, which is rough at this distance; see [the benchmark record](docs/adr/0001-select-reconstruction-models-by-benchmark.md).
+This prints the mass and energy, then each food's Food Volume, the density it took and its mass, and writes `breakdown.png` and `estimate.json`. Use `configs/capture_mcard_single.yaml` to estimate from `top.jpg` alone. The command stops with an error if it cannot measure the card. `--fallback-metric` uses a metric model's own scale instead, which is rough at this distance; see [the benchmark record](docs/adr/0001-select-reconstruction-models-by-benchmark.md).
+
+To name the foods yourself instead of having Qwen3.5-4B recognize them, repeat `--food`:
+
+```bash
+weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch \
+    --food "white rice" --food "scrambled eggs"
+```
+
+SAM 3 finds each food by its name, and the name's Vocabulary entry gives its density, so name the food in English as it sits on the Vessel. Qwen3.5-4B does not load when the foods are given, unless the configuration asks for a Direct Estimate. Names matter: with a perfect card on the validation split, single-food Dishes whose main food was recognized were off by a median 13% in mass, and the others by 33%, or by 16% once given their true names.
 
 With true-size cards pasted onto 95 Nutrition5k validation photos, the card gives VGGT-Omega's scale within 0.7% for the median Dish. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the depth sensor: 26.4 g against 29.0 g of mass error, with sensor-fitted densities and nothing fitted to the model. The pipeline measures food on the Top-down View's points, so `capture_mcard.yaml` no longer reads the 1.6 times too much Food Volume that every View's points gave; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md). `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's EXIF focal length, since VGGT-1B draws food too tall. See [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md). Photos of real cards have not been tested yet.
+
+Both capture configurations take those sensor-fitted densities (`estimation.densities: sensor`), because the card gives food its true size. On the 74 pasted-card Dishes of ADR 0011's table, `capture_mcard.yaml`'s geometry has a mass error of 26.4 g with them against 40.3 g with literature densities (-13.9 g, 95% CI -21.7 to -7.2), and its median Dish is off by 16% against 26%. For `capture_mcard_single.yaml` the difference is not clear (+5.4 g, -5.9 to 20.3), since VGGT-1B's single View reads food too large, so use `capture_mcard.yaml` when accuracy matters. With a perfect card on all 215 validation Dishes, the sensor-fitted densities give 50.0 g against 61.6 g. Foods that Nutrition5k serves in bowls, such as yogurt, oatmeal and cottage cheese, reach the densities' cap of 1.6 g/ml, because the bowl hides much of their volume, so their mass in another bowl is unreliable.
 
 To score many Dishes, add `captures/labels.csv` with the columns `dish_id,mass_g,energy_kcal`, weighing each Dish on a kitchen scale:
 
@@ -298,5 +309,5 @@ Branch and commit conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Sources and licenses
 
 - Nutrition5k: Thames et al., *Nutrition5k: Towards Automatic Nutritional Understanding of Generic Food*, CVPR 2021. CC BY 4.0. Nutrition values in `resources/food_nutrition.csv` come from its ingredient table.
-- Densities in `resources/food_groups.yaml` come from the FAO/INFOODS Density Database v2.0.
+- Densities in `resources/food_groups.yaml` come from the FAO/INFOODS Density Database v2.0. Those in `resources/sensor_densities.json` are fitted on Nutrition5k's depth sensor; `weighealthy.estimation.food_table` says how to remake them.
 - Model weights carry their own licenses, listed in the table above. Several restrict commercial use.

@@ -24,7 +24,7 @@ These steps give `weighealthy estimate` what it measures from: a card of known s
 ## The photos
 
 - **Top-down View**, saved as `top.jpg`: hold the phone level, directly above the Vessel, 30 to 40 cm up, so that the Vessel and the card fill most of the frame.
-- **Side Views**, saved in `views/`: 8 photos taken from about 45 degrees above the table, one every 45 degrees around the Dish, each showing the whole Vessel. Keep the card in them where you can. `capture_mcard.yaml` reconstructs from all of them; `capture_mcard_single.yaml` uses `top.jpg` alone.
+- **Side Views**, saved in `views/`: 8 photos taken from about 45 degrees above the table, one every 45 degrees around the Dish, each showing the whole Vessel. Keep the card in them where you can. `capture_mcard.yaml` reconstructs from all of them; `capture_mcard_single.yaml` uses `top.jpg` alone. Take the Side Views when the mass is checked on a scale: on pasted cards, the nine-photo mass error was a third of the single photo's (26.4 against 81.5 g).
 
 Diffuse light without hard shadows works best. Avoid dark plates on a dark table, since segmentation must tell the Vessel from the table.
 
@@ -50,3 +50,12 @@ weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunc
 ```
 
 Open `out/lunch/breakdown.png` to check that each food is outlined and named correctly. If the command stops because it cannot measure the card, check that the card is flat, whole and away from glare.
+
+The command also prints each food's Food Volume, the density it took and its mass. A food shown as `name -> entry` was matched to that Vocabulary entry, whose density it took. If a food is misnamed, or you already know the foods, name them yourself:
+
+```bash
+weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch \
+    --food "white rice" --food "scrambled eggs"
+```
+
+Each name decides a density, so name the food in English as it sits on the Vessel: "scrambled eggs" rather than "eggs", "mashed potatoes" rather than "potatoes". A name that matches no Vocabulary entry gets a typical density, and the output says so.

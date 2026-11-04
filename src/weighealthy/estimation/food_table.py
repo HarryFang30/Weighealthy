@@ -4,10 +4,11 @@ Energy and macronutrients come from the Nutrition5k ingredient table. Literature
 from the FAO/INFOODS Density Database v2.0, assigned by food group.
 
 Sensor densities are Effective Density fitted on the Food Volumes that Nutrition5k's overhead
-depth sensor gives on the fit Dishes. An entry with too few Dishes dominated by it takes its food
-group's median, and a group with none keeps Literature Density. A setup that measures true Food
-Volume, such as an MCard capture, can use them without a calibration of its own; see
-docs/adr/0007 and docs/adr/0012. `sensor_densities.json` is the output of:
+depth sensor gives on the fit Dishes. An entry with fewer than three Dishes dominated by it takes
+its food group's median, and one whose group has no measured entry keeps Literature Density. A
+setup that measures true Food Volume, such as an MCard capture, can use them without a
+calibration of its own; see docs/adr/0007 and docs/adr/0012. `sensor_densities.json` is the
+output of:
 
     weighealthy calibrate --run-dir runs/nutrition5k/sensor_depth_fit --densities-only \\
         --output src/weighealthy/resources/sensor_densities.json

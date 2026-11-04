@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows
 - Docs: [docs/capture.md](docs/capture.md) explains how to photograph a Dish with an MCard.
 - `scripts/mcard_paste_check.py` pastes true-size cards onto Nutrition5k's Top-down View to check the card scale and the focal length correction against the depth sensor. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the sensor, while every View's points, which the pipeline measured on until ADR 0012, read 1.6 times too much Food Volume.
 - `estimate --food` names the foods instead of recognizing them, and the vision-language model then loads only for a Direct Estimate. `estimate` prints each food's Food Volume, the density it took and its mass.
+- Recognition from a Menu: `MenuRecognizer` chooses each food from a Menu, `resources/menu_items.yaml` merges near-identical Vocabulary entries into Menu Items, and `fit_item_densities` fits one density per item. `scripts/train_menu_recognizer.py` fine-tunes Qwen3.5-4B with LoRA to choose, and `scripts/compare_recognizers.py`, `name_plates.py`, `score_recognizers.py` and `score_names.py` compare recognizers by naming and by mass. `requirements-train.txt` lists what they add.
+- Results: on OmniFood8K's test split, the fine-tuned recognizer names the main dish on 91.8% of plates, against 32.3% before fine-tuning. No recognizer lowered mass error, true names included, because SAM 3 gives a quarter to a third of named foods no volume; see [ADR 0013](docs/adr/0013-name-foods-from-a-menu.md).
 
 ### Changed
 

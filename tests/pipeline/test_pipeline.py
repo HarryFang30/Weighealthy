@@ -175,3 +175,4 @@ def test_shipped_configs_load(name):
     config = PipelineConfig.from_yaml(f"configs/{name}.yaml")
     assert config.name == name
     assert (config.direct is not None) == name.endswith("_fused")
+    assert (config.estimation.densities == "sensor") == name.startswith("capture_")

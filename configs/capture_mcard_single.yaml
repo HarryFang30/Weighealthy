@@ -15,3 +15,7 @@ reconstructor:
   known_focal_length: true
 scale:
   anchor: card
+estimation:
+  # Densities fitted on the depth sensor's Food Volumes, as in the MCard checks of docs/adr/0011:
+  # with the card's true scale, they need no calibration of this setup.
+  densities: sensor

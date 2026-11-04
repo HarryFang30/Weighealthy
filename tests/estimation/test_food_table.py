@@ -32,6 +32,17 @@ def test_with_densities_overrides_only_given_entries():
     assert table.record("olive oil").density_g_per_ml == pytest.approx(0.92)
 
 
+def test_sensor_densities_replace_literature_where_the_sensor_measured_them():
+    literature, sensor = FoodTable.load(), FoodTable.load("sensor")
+    # ADR 0008 reports grapes at 1.03 g/ml on sensor volumes. No food in tofu's group was measured.
+    assert sensor.record("grapes").density_g_per_ml == pytest.approx(1.03, abs=0.005)
+    assert sensor.record("tofu").density_g_per_ml == literature.record("tofu").density_g_per_ml
+    assert sensor.record("grapes").energy_kcal_per_g == pytest.approx(
+        literature.record("grapes").energy_kcal_per_g
+    )
+    assert all(0.02 <= sensor.record(name).density_g_per_ml <= 1.6 for name in sensor.names)
+
+
 def test_estimate_dish_converts_volume_and_skips_empty_foods():
     table = FoodTable.load().with_densities({"rice": 0.5})
     labels = [FoodLabel("white rice", "rice"), FoodLabel("sauce", UNKNOWN)]

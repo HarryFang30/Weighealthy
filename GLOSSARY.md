@@ -32,6 +32,14 @@ _Avoid_: Knowledge base, nutrition database
 The canonical set of food names that every Food Item is mapped to.
 _Avoid_: Label set, class list
 
+**Menu**:
+The list of foods a recognizer may choose from for a Dish, such as a canteen's dishes, so that every name it gives has a density.
+_Avoid_: Label set, class list
+
+**Menu Item**:
+One food a Menu offers by name: a Vocabulary entry, several near-identical entries that share one Effective Density, or a prepared dish such as an OmniFood8K one.
+_Avoid_: Class, category
+
 **Literature Density**:
 A published mass per unit volume for a food.
 

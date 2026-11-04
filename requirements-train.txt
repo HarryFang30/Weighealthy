@@ -1,0 +1,6 @@
+# Fine-tuning the Menu recognizer (scripts/train_menu_recognizer.py) and scoring it
+# (scripts/score_recognizers.py, scripts/score_names.py).
+-r requirements.txt
+
+peft==0.21.2
+tabulate==0.10.0

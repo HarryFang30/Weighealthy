@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows
 - Reconstruction: a View can state its focal length. Nutrition5k's Top-down View states the overhead camera's, and a capture reads the photo's EXIF 35 mm equivalent. With `reconstructor.known_focal_length`, the Reconstruction is stretched to match it, because the models read the focal length too long and an MCard then leaves food too tall; see [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md).
 - Docs: [docs/capture.md](docs/capture.md) explains how to photograph a Dish with an MCard.
 - `scripts/mcard_paste_check.py` pastes true-size cards onto Nutrition5k's Top-down View to check the card scale and the focal length correction against the depth sensor. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the sensor, while every View's points, which the pipeline measured on until ADR 0012, read 1.6 times too much Food Volume.
+- `estimate --food` names the foods instead of recognizing them, and the vision-language model then loads only for a Direct Estimate. `estimate` prints each food's Food Volume, the density it took and its mass.
 
 ### Changed
 
@@ -25,6 +26,7 @@ All notable changes to this project are documented here. The format follows
 - `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's focal length, which lowers its mass error on pasted cards by 14.0 g. `capture_mcard.yaml` leaves VGGT-Omega's alone, whose long focal length is a wrong distance with the shape intact.
 - Support Surface: a flat support drops below a raised rim to the floor seen within 2 cm of the food, and a curved one stops at the lowest point seen instead of continuing below it. On the validation split, VGGT-Omega's measured-only mass error falls from 65.5 to 59.2 g; see [ADR 0008](docs/adr/0008-rest-the-support-on-the-floor-beside-the-food.md).
 - Food and Vessel are measured on the Top-down View's points when it shows food; side Views still shape the Reconstruction. With a true scale, nine-View Food Volume fell from 1.46 to 0.97 times the depth sensor's on the validation split; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md).
+- Capture configurations use densities fitted on the depth sensor's Food Volumes, packaged as `resources/sensor_densities.json` and chosen by `estimation.densities: sensor`, instead of literature densities. On ADR 0011's 74 pasted-card Dishes, `capture_mcard.yaml`'s mass error falls from 40.3 to 26.4 g, and `capture_mcard_single.yaml` shows no clear change. With a perfect card on all 215 validation Dishes, it falls from 61.6 to 50.0 g.
 
 ## [0.2.0] - 2026-11-02
 

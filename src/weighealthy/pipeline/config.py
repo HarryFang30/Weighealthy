@@ -12,6 +12,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+from weighealthy.estimation.food_table import DensitySource
+
 
 class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -56,6 +58,9 @@ class ScaleConfig(_Section):
 class EstimationConfig(_Section):
     cell_size_m: float = 0.002
     confidence_quantile: float = 0.25
+    # Literature Density, or Effective Density fitted on the depth sensor's Food Volumes, which a
+    # setup measuring true volume can use as it is; see weighealthy.estimation.food_table.
+    densities: DensitySource = "literature"
 
 
 class PipelineConfig(_Section):

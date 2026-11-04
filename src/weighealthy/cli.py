@@ -101,6 +101,13 @@ def estimate(
     config: ConfigPath,
     capture: Annotated[Path, typer.Option(help="One Dish's capture directory.")],
     output: Annotated[Path, typer.Option(help="Directory for the overlay and JSON.")],
+    food: Annotated[
+        list[str],
+        typer.Option(
+            help="A food on the Dish in English, such as 'white rice'; repeatable. Given foods "
+            "replace recognition, and each takes the density of its Vocabulary entry."
+        ),
+    ] = (),
     fallback_metric: FallbackMetric = False,
     device: str = "cuda",
 ) -> None:
@@ -111,6 +118,7 @@ def estimate(
     from weighealthy.domain import DishError, ViewKind
     from weighealthy.pipeline import PipelineConfig
     from weighealthy.pipeline.build import build_pipeline
+    from weighealthy.recognition.vocabulary import UNKNOWN
     from weighealthy.viz.overlay import render_breakdown
 
     pipeline_config = PipelineConfig.from_yaml(config)
@@ -121,7 +129,12 @@ def estimate(
         include_side=pipeline_config.views.side_count != 0,
     )
     try:
-        result = build_pipeline(pipeline_config, device).run(dish)
+        pipeline = build_pipeline(pipeline_config, device, food_names=list(food) or None)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(2) from error
+    try:
+        result = pipeline.run(dish)
     except DishError as error:
         typer.echo(f"Could not estimate {dish.id}: {error}", err=True)
         raise typer.Exit(1) from error
@@ -142,6 +155,20 @@ def estimate(
         )
     )
     typer.echo(f"{result.estimate.mass_g:.0f} g, {result.estimate.energy_kcal:.0f} kcal")
+    for item in result.estimate.foods:
+        name, entry = item.label.name, item.label.vocabulary_entry
+        density = item.mass_g / item.volume_ml
+        typer.echo(
+            f"  {name if entry == name else f'{name} -> {entry}'}: "
+            f"{item.volume_ml:.0f} ml x {density:.2f} g/ml = {item.mass_g:.0f} g"
+        )
+    measured = {item.label.name for item in result.estimate.foods}
+    if missing := [label.name for label in result.labels if label.name not in measured]:
+        typer.echo(f"No volume measured for: {', '.join(missing)}")
+    if unmatched := [
+        item.label.name for item in result.estimate.foods if item.label.vocabulary_entry == UNKNOWN
+    ]:
+        typer.echo(f"No Vocabulary entry, so a typical density, for: {', '.join(unmatched)}")
 
 
 @app.command("run")

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 import typer
@@ -9,9 +10,11 @@ from typer.testing import CliRunner
 
 from sample_datasets import write_omnifood8k
 from weighealthy.cli import app
-from weighealthy.domain import DishEstimate, FoodEstimate, FoodLabel
+from weighealthy.domain import DishEstimate, FoodEstimate, FoodLabel, ViewMasks
 from weighealthy.experiments.calibration import Calibration
 from weighealthy.pipeline.build import build_anchor
+from weighealthy.pipeline.pipeline import PipelineResult
+from weighealthy.recognition.vocabulary import UNKNOWN
 from weighealthy.scale import CardAnchor, FallbackAnchor, ScaleError
 
 runner = CliRunner()
@@ -110,7 +113,9 @@ def test_estimate_reports_a_dish_it_cannot_measure(tmp_path, monkeypatch):
         def run(self, dish):
             raise ScaleError("No View shows a card with the expected shape.")
 
-    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", lambda *args: NoCard())
+    monkeypatch.setattr(
+        "weighealthy.pipeline.build.build_pipeline", lambda *args, **kwargs: NoCard()
+    )
     capture = tmp_path / "lunch"
     capture.mkdir()
     Image.new("RGB", (8, 8)).save(capture / "top.jpg")
@@ -130,6 +135,56 @@ def test_estimate_reports_a_dish_it_cannot_measure(tmp_path, monkeypatch):
 
     assert result.exit_code == 1
     assert "Could not estimate lunch: No View shows a card" in result.output
+
+
+def test_estimate_takes_given_foods_and_lists_each_food(tmp_path, monkeypatch):
+    mask = np.zeros((40, 40), dtype=bool)
+    mask[10:20, 10:20] = True
+    rice = FoodEstimate(FoodLabel("white rice", "rice"), 300.0, 150.0, 195.0, 0.0, 0.0, 0.0)
+    egg = FoodEstimate(FoodLabel("century egg", UNKNOWN), 40.0, 30.0, 45.0, 0.0, 0.0, 0.0)
+    seen = {}
+
+    class Given:
+        def run(self, dish):
+            return PipelineResult(
+                estimate=DishEstimate(dish.id, (rice, egg)),
+                labels=(rice.label, egg.label, FoodLabel("scallions", "scallions")),
+                masks={"top": ViewMasks(foods={"white rice": mask, "century egg": mask})},
+                reconstruction=None,
+                meters_per_unit=1.0,
+            )
+
+    def build(config, device, cache_dir=None, food_names=None):
+        seen["food_names"] = food_names
+        return Given()
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", build)
+    capture = tmp_path / "lunch"
+    capture.mkdir()
+    Image.new("RGB", (40, 40)).save(capture / "top.jpg")
+    foods = ["white rice", "century egg", "scallions"]
+
+    result = runner.invoke(
+        app,
+        [
+            "estimate",
+            "--config",
+            str(CONFIGS / "capture_mcard_single.yaml"),
+            "--capture",
+            str(capture),
+            "--output",
+            str(tmp_path / "out"),
+            *(arg for food in foods for arg in ("--food", food)),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert seen["food_names"] == foods
+    assert "180 g, 240 kcal" in result.output
+    assert "white rice -> rice: 300 ml x 0.50 g/ml = 150 g" in result.output
+    assert "No volume measured for: scallions" in result.output
+    assert "a typical density, for: century egg" in result.output
+    assert (tmp_path / "out" / "breakdown.png").exists()
 
 
 def test_calibrate_reports_a_run_with_no_successes(tmp_path):

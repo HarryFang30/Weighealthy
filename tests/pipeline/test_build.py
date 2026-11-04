@@ -1,0 +1,64 @@
+"""build_pipeline with stand-ins for the model modules, which need a GPU stack to import."""
+
+import sys
+from types import ModuleType
+
+import pytest
+
+from fakes import FakeReconstructor, FakeSegmenter
+from synthetic import top_down_scene
+from weighealthy.domain import Dish, View, ViewKind
+from weighealthy.estimation.food_table import FoodTable
+from weighealthy.pipeline.build import build_pipeline
+from weighealthy.pipeline.config import DirectConfig, EstimationConfig, PipelineConfig, ScaleConfig
+
+DISH = Dish("dish_1", (View("top", "top.png", ViewKind.TOP_DOWN),))
+RIG = ScaleConfig(anchor="rig", meters_per_unit=0.5)
+
+
+@pytest.fixture
+def loaded(monkeypatch) -> list[str]:
+    """Replace the models with fakes and return the names of those that load, in order."""
+    reconstruction, masks, _ = top_down_scene(units_per_meter=2.0)
+    names: list[str] = []
+
+    def model(name, instance=None):
+        def load(*args, **kwargs):
+            names.append(name)
+            return instance
+
+        return load
+
+    qwen = ModuleType("weighealthy.recognition.qwen")
+    qwen.QwenChat = model("vision-language model")
+    qwen.QwenRecognizer = model("recognizer")
+    qwen.QwenDirectEstimator = model("direct estimator")
+    sam3 = ModuleType("weighealthy.segmentation.sam3")
+    sam3.Sam3Segmenter = model("segmenter", FakeSegmenter(masks))
+    monkeypatch.setitem(sys.modules, "weighealthy.recognition.qwen", qwen)
+    monkeypatch.setitem(sys.modules, "weighealthy.segmentation.sam3", sam3)
+    monkeypatch.setattr(
+        "weighealthy.reconstruction.build_reconstructor",
+        model("reconstructor", FakeReconstructor(reconstruction)),
+    )
+    return names
+
+
+def test_given_foods_replace_recognition_and_the_vision_language_model(loaded):
+    sensor = EstimationConfig(densities="sensor")
+    config = PipelineConfig(name="given", scale=RIG, estimation=sensor)
+    result = build_pipeline(config, "cpu", food_names=["Rice"]).run(DISH)
+
+    assert set(loaded) == {"segmenter", "reconstructor"}
+    assert [label.name for label in result.labels] == ["rice"]
+    food = result.estimate.foods[0]
+    sensor_density = FoodTable.load("sensor").record("rice").density_g_per_ml
+    assert food.mass_g == pytest.approx(food.volume_ml * sensor_density)
+
+
+def test_a_direct_estimate_still_loads_the_vision_language_model(loaded):
+    config = PipelineConfig(name="fused", direct=DirectConfig(), scale=RIG)
+    build_pipeline(config, "cpu", food_names=["rice"])
+
+    assert "vision-language model" in loaded
+    assert "recognizer" not in loaded

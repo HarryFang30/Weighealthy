@@ -2,19 +2,32 @@
 
 Energy and macronutrients come from the Nutrition5k ingredient table. Literature Density comes
 from the FAO/INFOODS Density Database v2.0, assigned by food group.
+
+Sensor densities are Effective Density fitted on the Food Volumes that Nutrition5k's overhead
+depth sensor gives on the fit Dishes. An entry with fewer than three Dishes dominated by it takes
+its food group's median, and one whose group has no measured entry keeps Literature Density. A
+setup that measures true Food Volume, such as an MCard capture, can use them without a
+calibration of its own; see docs/adr/0007 and docs/adr/0012. `sensor_densities.json` is the
+output of:
+
+    weighealthy calibrate --run-dir runs/nutrition5k/sensor_depth_fit --densities-only \\
+        --output src/weighealthy/resources/sensor_densities.json
 """
 
 from __future__ import annotations
 
 import csv
+import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from importlib import resources
 from statistics import median
+from typing import Literal
 
 import yaml
 
 UNKNOWN = "unknown"
+DensitySource = Literal["literature", "sensor"]
 
 
 @dataclass(frozen=True)
@@ -34,8 +47,8 @@ class FoodTable:
         self._unknown = _typical_record(self._records.values())
 
     @classmethod
-    def load(cls) -> FoodTable:
-        """Load the packaged Food Table with Literature Density."""
+    def load(cls, densities: DensitySource = "literature") -> FoodTable:
+        """Load the packaged Food Table with Literature Density or the sensor densities."""
         package = resources.files("weighealthy.resources")
         groups = yaml.safe_load((package / "food_groups.yaml").read_text())
         group_of = {food: name for name, group in groups.items() for food in group["foods"]}
@@ -55,7 +68,11 @@ class FoodTable:
                         protein_g_per_g=float(row["protein_g_per_g"]),
                     )
                 )
-        return cls(records)
+        table = cls(records)
+        if densities == "sensor":
+            fitted = json.loads((package / "sensor_densities.json").read_text())["densities"]
+            table = table.with_densities(fitted)
+        return table
 
     @property
     def names(self) -> list[str]:

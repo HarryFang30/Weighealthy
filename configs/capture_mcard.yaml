@@ -20,7 +20,9 @@ reconstructor:
 scale:
   anchor: card
 estimation:
-  confidence_quantile: 0.5
+  # Every point with a reading counts. A share of the View's points would drop the food, which a
+  # phone photo's table outscores; see docs/adr/0015.
+  confidence_quantile: 0.0
   # Densities fitted on the depth sensor's Food Volumes, as in the MCard checks of docs/adr/0011:
   # with the card's true scale, they need no calibration of this setup.
   densities: sensor

@@ -176,3 +176,9 @@ def test_shipped_configs_load(name):
     assert config.name == name
     assert (config.direct is not None) == name.endswith("_fused")
     assert (config.estimation.densities == "sensor") == name.startswith("capture_")
+
+
+def test_capture_mcard_keeps_every_point():
+    # A phone photo's table outscores its food, so a share of the View would drop the food.
+    config = PipelineConfig.from_yaml("configs/capture_mcard.yaml")
+    assert config.estimation.confidence_quantile == 0.0

@@ -24,7 +24,7 @@ These steps give `weighealthy estimate` what it measures from: a card of known s
 ## The photos
 
 - **Top-down View**, saved as `top.jpg`: hold the phone level, directly above the Vessel, 30 to 40 cm up, so that the Vessel and the card fill most of the frame.
-- **Side Views**, saved in `views/`: 8 photos taken from about 45 degrees above the table, one every 45 degrees around the Dish, each showing the whole Vessel. Keep the card in them where you can. `capture_mcard.yaml` reconstructs from all of them; `capture_mcard_single.yaml` uses `top.jpg` alone. Take the Side Views when the mass is checked on a scale: on pasted cards, the nine-photo mass error was a third of the single photo's (26.4 against 81.5 g).
+- **Side Views**, saved in `views/`: 8 photos taken from about 45 degrees above the table, one every 45 degrees around the Dish, each showing the whole Vessel. Keep the card in them where you can. `capture_mcard.yaml` reconstructs from all of them; `capture_mcard_single.yaml` uses `top.jpg` alone. Take the Side Views when the mass is checked on a scale: on pasted cards, the nine-photo mass error was a third of the single photo's (26.4 against 81.5 g). The first real captures took four Side Views, one from each side, and were 36.7 g off where the Top-down View alone was 102.0 g.
 
 Diffuse light without hard shadows works best. Avoid dark plates on a dark table, since segmentation must tell the Vessel from the table.
 

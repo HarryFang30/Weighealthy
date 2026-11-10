@@ -104,6 +104,19 @@ On the 2,351 OmniFood8K test plates, the fine-tuned model names the exact main d
 
 The split now has a second rule, `segmenter.split: softnorm`. Instead of keeping each name's detections above a score and giving the rest to the nearest, it gives every pixel of the food region to the name with the most evidence there, after scaling each name's evidence to its peak. On the validation plates it nearly halves the mass placed on the wrong OmniFood8K dish, from 0.364 to 0.188 of a plate's mass with the fine-tuned names, and lowers mass error by 1.2 to 7.2 g. On the 2,368 test plates, whose mass was scored here for the first time, that share falls from 0.553 to 0.300 and mass error from 43.3 to 41.7 g. The capture configurations use it; see [ADR 0014](docs/adr/0014-split-the-food-region-by-scaled-evidence.md).
 
+### Real captures
+
+[Food_Calibration_Test](https://huggingface.co/datasets/HenryZ07/Food_Calibration_Test) holds the first real captures: 19 Dishes on a table with an MCard beside them, each photographed five times with a phone and each food weighed. `configs/capture_mcard.yaml` measured them with the foods named. A cola in a clear cup is left out.
+
+| Points kept | Calibration foods, 5 Dishes | Test plates, 13 Dishes |
+|---|---|---|
+| The more confident half of each View, as before | 62.1 g | 66.9 g (41%) |
+| Every point | **14.0 g** | **36.7 g (23%)** |
+
+A phone photo's table outscores its food, so keeping the more confident half of a View dropped about half of the food's points and left every plate too light. The calibration foods chose to keep every point, and `capture_mcard.yaml` now does. On the test plates, whose mean is 162 g, 6 of 13 then come within 20 g where none did.
+
+Rice, chicken, melon, cucumber, scrambled eggs and mashed potatoes come out within 15 g with the packaged densities. The largest errors left are foods whose density is their food group's median, such as a pile of fries or a bun, and fillings that no View shows. The card's scale agreed across a Dish's photos, within 3.4% of the Dish's median for 95% of them. The Top-down View alone was 102.0 g off, and Qwen3.5-4B's Direct Estimate 195 g; see [ADR 0015](docs/adr/0015-keep-every-point-of-a-captured-photo.md).
+
 ### Context and remaining errors
 
 The Nutrition5k paper trains networks on its own training Dishes. From the overhead RGB image it reports 40.4 g (18.8%) and 70.6 kcal (26.1%), and 29.4 g (13.7%) and 41.3 kcal (16.5%) when it also reads the depth sensor. This pipeline fits only the calibration on Nutrition5k.
@@ -193,7 +206,7 @@ weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunc
 
 SAM 3 finds each food by its name, and the name's Vocabulary entry gives its density, so name the food in English as it sits on the Vessel. Qwen3.5-4B does not load when the foods are given, unless the configuration asks for a Direct Estimate. Names matter: with a perfect card on the validation split, single-food Dishes whose main food was recognized were off by a median 13% in mass, and the others by 33%, or by 16% once given their true names.
 
-With true-size cards pasted onto 95 Nutrition5k validation photos, the card gives VGGT-Omega's scale within 0.7% for the median Dish. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the depth sensor: 26.4 g against 29.0 g of mass error, with sensor-fitted densities and nothing fitted to the model. The pipeline measures food on the Top-down View's points, so `capture_mcard.yaml` no longer reads the 1.6 times too much Food Volume that every View's points gave; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md). `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's EXIF focal length, since VGGT-1B draws food too tall. See [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md). Photos of real cards have not been tested yet.
+With true-size cards pasted onto 95 Nutrition5k validation photos, the card gives VGGT-Omega's scale within 0.7% for the median Dish. Measured from the Top-down View's points, VGGT-Omega with nine Views then matches the depth sensor: 26.4 g against 29.0 g of mass error, with sensor-fitted densities and nothing fitted to the model. The pipeline measures food on the Top-down View's points, so `capture_mcard.yaml` no longer reads the 1.6 times too much Food Volume that every View's points gave; see [ADR 0012](docs/adr/0012-measure-food-on-the-top-down-views-points.md). `capture_mcard_single.yaml` stretches VGGT-1B's Reconstruction to the photo's EXIF focal length, since VGGT-1B draws food too tall. See [ADR 0011](docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md). The first photos of a real card are under [Real captures](#real-captures).
 
 Both capture configurations take those sensor-fitted densities (`estimation.densities: sensor`), because the card gives food its true size. On the 74 pasted-card Dishes of ADR 0011's table, `capture_mcard.yaml`'s geometry has a mass error of 26.4 g with them against 40.3 g with literature densities (-13.9 g, 95% CI -21.7 to -7.2), and its median Dish is off by 16% against 26%. For `capture_mcard_single.yaml` the difference is not clear (+5.4 g, -5.9 to 20.3), since VGGT-1B's single View reads food too large, so use `capture_mcard.yaml` when accuracy matters. With a perfect card on all 215 validation Dishes, the sensor-fitted densities give 50.0 g against 61.6 g. Foods that Nutrition5k serves in bowls, such as yogurt, oatmeal and cottage cheese, reach the densities' cap of 1.6 g/ml, because the bowl hides much of their volume, so their mass in another bowl is unreliable.
 

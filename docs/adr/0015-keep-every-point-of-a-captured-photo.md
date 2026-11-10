@@ -41,9 +41,9 @@ The Nutrition5k and OmniFood8K configurations keep 0.5, because their calibratio
 
 ## A support on the table plane was tried and not adopted
 
-The card lies on the table, which reconstructs as a plane: 95 to 100% of its points lie within 3 mm of it. Resting the Support Surface a fixed height above that plane looked steadier than finding the Vessel's floor beside the food (ADR 0008), and would not lose the floor of a covered plate.
+The card lies on the table, which reconstructs as a plane: 94 to 100% of its points lie within 3 mm of it, and the card reads 0.5 to 3.4 mm above it. Resting the Support Surface a fixed height above that plane looked steadier than finding the Vessel's floor beside the food (ADR 0008), and would not lose the floor of a covered plate.
 
-It did not help. Across captures of the same plate the rim reads about 20 to 24 mm above the table, but the floor reads from 5 to 13 mm, so the table is no better a reference for the floor than the floor's own points. At quantile 0.0:
+It did not help. Across the 14 captures of one plate, the rim reads 19 to 24 mm above the table in all but one, but the floor reads from 5.5 to 14.3 mm. So the table is no better a reference for the floor than the floor's own points. At quantile 0.0:
 
 | Support Surface | Calibration plates, 3 Dishes | Test plates, 13 Dishes |
 |---|---|---|
@@ -52,7 +52,7 @@ It did not help. Across captures of the same plate the rim reads about 20 to 24 
 | 6 mm above the table | 16.9 g | 49.0 g |
 | 8 mm above the table | 17.2 g | 37.0 g |
 
-The three calibration plates cannot tell these apart. On the test plates a fixed height does no better than the floor beside the food, and measuring along the table's normal changes little. So the Support Surface stays as it is. The study ran on saved Top-down geometry with the scripts on the unmerged branch `experiment/table-support`.
+The three calibration plates cannot tell these apart. On the test plates a fixed height does no better than the floor beside the food, and measuring along the table's normal changes little. So the Support Surface stays as it is. The study ran on saved Top-down geometry, with `scripts/table_support/` on the unmerged branch `experiment/table-support`.
 
 ## To reproduce
 

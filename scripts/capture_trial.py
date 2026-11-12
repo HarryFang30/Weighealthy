@@ -115,7 +115,7 @@ def main() -> None:
                     confidence_quantile=quantile,
                     find_card=config.scale.anchor == "card",
                     cache=cache,
-                    recognizer_key=json.dumps({"given": given.names}),
+                    recognizer_key=given.cache_key,
                     segmenter_key=config.segmenter.cache_key(),
                 )
                 row = {

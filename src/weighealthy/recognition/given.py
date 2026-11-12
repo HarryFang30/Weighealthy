@@ -5,9 +5,11 @@ A wrong name gives a food the wrong density, a main cause of the largest mass er
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
 
 from weighealthy.domain import View
+from weighealthy.recognition.base import RecognitionError
 
 
 class GivenFoods:
@@ -21,3 +23,15 @@ class GivenFoods:
 
     def recognize(self, views: Sequence[View]) -> list[str]:
         return list(self.names)
+
+    @property
+    def cache_key(self) -> str:
+        """What the stage cache keys these names by, apart from any recognizer's answers."""
+        return json.dumps({"given": self.names})
+
+
+class UnnamedFoods:
+    """Stands in for a recognizer that was not loaded: every Dish's foods must be named."""
+
+    def recognize(self, views: Sequence[View]) -> list[str]:
+        raise RecognitionError("Name the foods: this pipeline loaded no recognizer.")

@@ -17,6 +17,7 @@ from weighealthy.pipeline.config import (
     ScaleConfig,
     SegmenterConfig,
 )
+from weighealthy.recognition.base import RecognitionError
 
 DISH = Dish("dish_1", (View("top", "top.png", ViewKind.TOP_DOWN),))
 RIG = ScaleConfig(anchor="rig", meters_per_unit=0.5)
@@ -87,3 +88,13 @@ def test_the_configured_split_reaches_the_segmenter_and_its_cache_key(loaded, mo
 def test_the_default_split_keeps_the_cache_keys_from_before_the_option():
     assert SegmenterConfig().cache_key() == '{"model":"facebook/sam3","threshold":0.5}'
     assert "softnorm" in SegmenterConfig(split="softnorm").cache_key()
+
+
+def test_a_pipeline_without_a_recognizer_takes_its_foods_by_name(loaded):
+    config = PipelineConfig(name="named", scale=RIG)
+    pipeline = build_pipeline(config, "cpu", recognize=False)
+
+    assert set(loaded) == {"segmenter", "reconstructor"}
+    with pytest.raises(RecognitionError, match="Name the foods"):
+        pipeline.run(DISH)
+    assert [label.name for label in pipeline.with_foods(["rice"]).run(DISH).labels] == ["rice"]

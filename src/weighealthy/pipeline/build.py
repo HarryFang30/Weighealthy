@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -10,7 +9,7 @@ from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline.cache import NoCache, StageCache
 from weighealthy.pipeline.config import PipelineConfig, ScaleConfig
 from weighealthy.pipeline.pipeline import Pipeline
-from weighealthy.recognition.given import GivenFoods
+from weighealthy.recognition.given import GivenFoods, UnnamedFoods
 from weighealthy.reconstruction.focal import KnownFocalLength
 from weighealthy.scale import (
     CameraHeightAnchor,
@@ -41,11 +40,14 @@ def build_pipeline(
     device: str = "cuda",
     cache_dir: Path | None = None,
     food_names: Sequence[str] | None = None,
+    recognize: bool = True,
 ) -> Pipeline:
     """Load the configured models.
 
-    Given food_names, the pipeline uses them instead of recognizing the foods, and the
-    vision-language model loads only if the configuration asks for a Direct Estimate.
+    Given food_names, the pipeline uses them instead of recognizing the foods. With recognize
+    off it loads no recognizer either, and each Dish's foods are named through
+    Pipeline.with_foods. In both cases the vision-language model loads only if the configuration
+    asks for a Direct Estimate.
     """
     from weighealthy.recognition.qwen import QwenChat, QwenDirectEstimator, QwenRecognizer
     from weighealthy.reconstruction import build_reconstructor
@@ -53,16 +55,18 @@ def build_pipeline(
 
     given = GivenFoods(food_names) if food_names is not None else None
     # One copy of the vision-language model answers both questions.
+    recognizes = given is None and recognize
     chat = None
-    if given is None or config.direct is not None:
+    if recognizes or config.direct is not None:
         chat = QwenChat(config.recognizer.model, device)
     direct = QwenDirectEstimator(chat, config.direct.max_views) if config.direct else None
-    if given is None:
+    if given is not None:
+        recognizer, recognizer_key = given, given.cache_key
+    elif recognizes:
         recognizer = QwenRecognizer(chat, config.recognizer.max_views)
         recognizer_key = config.recognizer.model_dump_json()
     else:
-        recognizer = given
-        recognizer_key = json.dumps({"given": given.names})
+        recognizer, recognizer_key = UnnamedFoods(), "unnamed"
     reconstructor = build_reconstructor(
         config.reconstructor.name, config.reconstructor.model, device
     )

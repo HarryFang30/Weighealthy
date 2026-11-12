@@ -24,6 +24,14 @@ OmniFood8KRoot = Annotated[
 ]
 ConfigPath = Annotated[Path, typer.Option(help="Pipeline configuration YAML.")]
 RunDir = Annotated[Path, typer.Option(help="Directory holding a run's predictions.")]
+FittedDensities = Annotated[
+    Path | None,
+    typer.Option(
+        "--densities",
+        help="Densities that `fit-densities` wrote for this setup's foods. The entries they "
+        "name take them instead of the configuration's.",
+    ),
+]
 FallbackMetric = Annotated[
     bool,
     typer.Option(
@@ -108,6 +116,7 @@ def estimate(
             "replace recognition, and each takes the density of its Vocabulary entry."
         ),
     ] = (),
+    densities: FittedDensities = None,
     fallback_metric: FallbackMetric = False,
     device: str = "cuda",
 ) -> None:
@@ -126,7 +135,12 @@ def estimate(
         include_side=pipeline_config.views.side_count != 0,
     )
     try:
-        pipeline = build_pipeline(pipeline_config, device, food_names=list(food) or None)
+        pipeline = build_pipeline(
+            pipeline_config,
+            device,
+            food_names=list(food) or None,
+            densities=_fitted(densities),
+        )
     except ValueError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
@@ -161,6 +175,7 @@ def serve(
         bool,
         typer.Option(help="Load the vision-language model, to recognize foods left unnamed."),
     ] = True,
+    densities: FittedDensities = None,
     fallback_metric: FallbackMetric = False,
     device: str = "cuda",
 ) -> None:
@@ -178,9 +193,62 @@ def serve(
 
     pipeline_config = PipelineConfig.from_yaml(config)
     pipeline_config.scale.fallback_metric |= fallback_metric
-    pipeline = build_pipeline(pipeline_config, device, recognize=recognize)
+    pipeline = build_pipeline(
+        pipeline_config, device, recognize=recognize, densities=_fitted(densities)
+    )
     service = DemoService(pipeline, pipeline_config, output, recognizes=recognize)
     uvicorn.run(create_app(service), host=host, port=port)
+
+
+@app.command("fit-densities")
+def fit_densities(
+    config: ConfigPath,
+    captures: Annotated[
+        Path, typer.Option(help="Captures directory whose foods.csv gives each food's weight.")
+    ],
+    output: Annotated[Path, typer.Option(help="JSON file for the fitted densities.")],
+    cache_dir: Annotated[
+        Path | None, typer.Option(help="Keep Food Masks here, so a second fit skips them.")
+    ] = None,
+    device: str = "cuda",
+) -> None:
+    """Fit each food's density from captures whose foods were weighed one by one."""
+    from weighealthy.data.captures import load_capture, load_weighed_foods
+    from weighealthy.domain import DishError
+    from weighealthy.estimation.food_table import FoodTable
+    from weighealthy.experiments.serving_densities import (
+        describe_fit,
+        fit_serving_densities,
+        measure_servings,
+        save_fit,
+    )
+    from weighealthy.pipeline import PipelineConfig
+    from weighealthy.pipeline.build import build_pipeline
+
+    pipeline_config = PipelineConfig.from_yaml(config)
+    weighed = load_weighed_foods(captures)
+    pipeline = build_pipeline(pipeline_config, device, cache_dir, recognize=False)
+    servings = []
+    for dish_id, foods in weighed.items():
+        dish = load_capture(
+            captures / dish_id,
+            include_top_down=pipeline_config.views.top_down,
+            include_side=pipeline_config.views.side_count != 0,
+        )
+        try:
+            result = pipeline.with_foods(name for food in foods for name in food.names).run(dish)
+        except DishError as error:
+            typer.echo(f"Could not measure {dish_id}: {error}", err=True)
+            continue
+        servings.extend(measure_servings(dish_id, foods, result.estimate))
+        typer.echo(f"{dish_id}: {result.estimate.mass_g:.0f} g measured")
+
+    fit = fit_serving_densities(servings)
+    if not fit.densities:
+        typer.echo("No weighed food gave a density.", err=True)
+        raise typer.Exit(1)
+    save_fit(fit, output)
+    typer.echo(describe_fit(servings, fit, FoodTable.load(pipeline_config.estimation.densities)))
 
 
 @app.command("run")
@@ -437,6 +505,12 @@ def baseline_vlm(
         limit,
         views_root,
     )
+
+
+def _fitted(densities: Path | None) -> dict[str, float] | None:
+    from weighealthy.estimation.food_table import read_densities
+
+    return read_densities(densities) if densities else None
 
 
 def _run_estimator(

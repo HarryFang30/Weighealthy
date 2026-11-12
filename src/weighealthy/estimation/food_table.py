@@ -21,6 +21,7 @@ import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from importlib import resources
+from pathlib import Path
 from statistics import median
 from typing import Literal
 
@@ -88,6 +89,12 @@ class FoodTable:
             replace(record, density_g_per_ml=densities.get(record.name, record.density_g_per_ml))
             for record in self._records.values()
         )
+
+
+def read_densities(path: Path) -> dict[str, float]:
+    """Read the densities in a file that `fit-densities` or `calibrate` wrote."""
+    densities = json.loads(Path(path).read_text())["densities"]
+    return {entry: float(density) for entry, density in densities.items()}
 
 
 def _typical_record(records: Iterable[FoodRecord]) -> FoodRecord:

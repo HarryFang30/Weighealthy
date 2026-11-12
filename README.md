@@ -117,6 +117,16 @@ A phone photo's table outscores its food, so keeping the more confident half of 
 
 Rice, chicken, melon, cucumber, scrambled eggs and mashed potatoes come out within 15 g with the packaged densities. The largest errors left are foods whose density is their food group's median, such as a pile of fries or a bun, and fillings that no View shows. The card's scale agreed across a Dish's photos, within 3.4% of the Dish's median for 95% of them. The Top-down View alone was 102.0 g off, and Qwen3.5-4B's Direct Estimate 195 g; see [ADR 0015](docs/adr/0015-keep-every-point-of-a-captured-photo.md).
 
+Each food on these Dishes was weighed, so `weighealthy fit-densities` can fit their densities there: french fries come to 0.42 g/ml against the packaged 0.74, and buns to 0.14 against 0.30.
+
+| Densities | Test plates, 13 Dishes | Within 20 g |
+|---|---|---|
+| Packaged | 36.7 g | 6 |
+| Fitted, each plate left out of its own fit | **24.9 g** | 8 |
+| Fitted on every Dish, the plate included | 17.3 g | 10 |
+
+The left-out row is what to expect on a new plate. It is 11.8 g better than the packaged densities, with a 95% interval from 33.3 g better to 4.8 g worse over the plates' 8 independent groups, so 13 plates do not settle it. A density cannot fix the measurement itself: a Serving photographed again on a second plate measured a median 1.14 times more or less Food Volume, and about twice for cherry tomatoes and sliced mushrooms; see [ADR 0016](docs/adr/0016-fit-a-setups-densities-from-weighed-servings.md).
+
 ### Context and remaining errors
 
 The Nutrition5k paper trains networks on its own training Dishes. From the overhead RGB image it reports 40.4 g (18.8%) and 70.6 kcal (26.1%), and 29.4 g (13.7%) and 41.3 kcal (16.5%) when it also reads the depth sensor. This pipeline fits only the calibration on Nutrition5k.
@@ -219,6 +229,29 @@ weighealthy run --config configs/capture_mcard.yaml --captures captures --output
 weighealthy evaluate --run-dir runs/captures --captures captures
 ```
 
+### Fit densities for your own foods
+
+The packaged densities were measured on Nutrition5k's foods. To measure your own, weigh each food before it goes on the Vessel, photograph the Dish as above, and list the weights in `captures/foods.csv`, one row per food:
+
+```
+dish_id,food,grams,names
+fries_1,fries,75.3,french fries
+lunch,rice,51.1,
+lunch,melon,81.4,cantaloupe;honeydew melon
+```
+
+`names` holds the names the food is given to the pipeline under, separated by semicolons. Left empty, it is `food` with spaces for underscores. A Dish can hold one food or several.
+
+```bash
+weighealthy fit-densities --config configs/capture_mcard.yaml --captures captures --output densities.json
+weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch \
+    --food rice --food "french fries" --densities densities.json
+```
+
+A food's density is its grams divided by the Food Volume measured for it, and its Vocabulary entry takes the median over the Dishes it was weighed on. `--densities` gives the file to `estimate` and `serve`, where its entries replace the configuration's. The densities hold for the configuration they were fitted with and for food served the same way.
+
+The command prints each fitted density beside the packaged one, and each Dish's mass with the packaged densities, with the fitted ones, and with the Dish left out of its own fit. The last is what to expect on a new Dish, and it says something only for a food weighed as two or more Servings, so weigh three of each. A second photo set of the same Serving is left out together with the first. A Serving that comes out above 1.6 g/ml is not used, since most of it was hidden, and a fitted density above 1.2 g/ml is flagged for the same reason.
+
 ### Run the demo service
 
 `weighealthy estimate` loads the models on every run. `weighealthy serve` loads them once and estimates each upload on them, behind a web page:
@@ -227,6 +260,8 @@ weighealthy evaluate --run-dir runs/captures --captures captures
 pip install -r requirements-demo.txt
 weighealthy serve --config configs/capture_mcard.yaml --output runs/demo
 ```
+
+Add `--densities densities.json` to weigh with [densities fitted on your own foods](#fit-densities-for-your-own-foods).
 
 Open `http://127.0.0.1:8000` on a laptop or a phone. The page works in two steps and then shows the result:
 
@@ -338,14 +373,14 @@ Each module sits behind a small interface, so models can be swapped through conf
 | Module | Responsibility |
 |---|---|
 | [`domain.py`](src/weighealthy/domain.py) | Core types shared by every stage |
-| [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; OmniFood8K plates; self-captured Dishes with their EXIF focal length; Scan Chains |
+| [`data/`](src/weighealthy/data) | Nutrition5k labels, downloads and Side View selection; OmniFood8K plates; self-captured Dishes with their EXIF focal length and weighed foods; Scan Chains |
 | [`recognition/`](src/weighealthy/recognition) | `Recognizer` and `DirectEstimator` interfaces, Qwen3.5 model, Vocabulary matching, recognition from a Menu and its training examples |
 | [`segmentation/`](src/weighealthy/segmentation) | `Segmenter` interface, SAM 3 model, Food Mask merging |
 | [`reconstruction/`](src/weighealthy/reconstruction) | `Reconstructor` interface, model adapters, the depth sensor for diagnosis, image preparation, camera geometry, focal length correction |
 | [`scale/`](src/weighealthy/scale) | `ScaleAnchor` interface with MCard (measured by its corners), Rig, camera-height, model-metric and fallback anchors |
 | [`estimation/`](src/weighealthy/estimation) | Labeled points, Support Surface, Food Volume, Food Table, nutrition |
 | [`pipeline/`](src/weighealthy/pipeline) | Configuration, stage orchestration, stage cache |
-| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark, recognition scores |
+| [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, densities fitted on weighed Servings, reconstruction benchmark, recognition scores |
 | [`evaluation/`](src/weighealthy/evaluation) | Metrics, per-food scores, paired comparison, result tables |
 | [`baselines/`](src/weighealthy/baselines) | Hand-run baseline kit and direct vision-language baseline |
 | [`viz/`](src/weighealthy/viz) | Teaser-style overlay and result panel; the report a person reads |

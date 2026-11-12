@@ -37,6 +37,16 @@ dish_id,mass_g,energy_kcal
 lunch,412,
 ```
 
+To fit densities for your own foods, weigh each food on its own before it goes on the Vessel, and write one row per food to `captures/foods.csv`:
+
+```
+dish_id,food,grams,names
+lunch,rice,51.1,
+lunch,fries,75.3,french fries
+```
+
+`names` holds the names the food is given under, separated by semicolons, and can be left empty when `food` is the name. Weigh each food as three or more Servings, each a new portion on its own Dish or on a plate with other foods. The same portion photographed again adds little, and it is left out together with its first photo set when a Dish is scored. Serve the food as it will be served later: a density fitted on a pile of fries does not hold for fries laid flat, and a filling inside a bun cannot be measured at all.
+
 ## Layout and commands
 
 ```
@@ -50,6 +60,14 @@ weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunc
 ```
 
 To estimate many Dishes without reloading the models, or from a phone's browser, run `weighealthy serve` instead; see the README.
+
+With `captures/foods.csv` written, fit the densities and use them:
+
+```bash
+weighealthy fit-densities --config configs/capture_mcard.yaml --captures captures --output densities.json
+weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch \
+    --food rice --food "french fries" --densities densities.json
+```
 
 Open `out/lunch/breakdown.png` to check that each food is outlined and named correctly. If the command stops because it cannot measure the card, check that the card is flat, whole and away from glare.
 

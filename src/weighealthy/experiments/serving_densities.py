@@ -6,7 +6,7 @@ grams divided by the Food Volume the pipeline measured for it. A food's density 
 over the Dishes it was weighed on, and it holds for the configuration and the way of serving it
 was measured with.
 
-A serving whose density falls outside the range a food can have is not used: most of it was
+A Serving whose density falls outside the range a food can have is not used: most of it was
 hidden from every View, or its Food Mask lay elsewhere.
 """
 
@@ -31,7 +31,7 @@ DENSE = 1.2
 
 @dataclass(frozen=True)
 class WeighedServing:
-    """A weighed food on one Dish, with the Food Volume measured under each of its entries."""
+    """A Serving on one Dish, with the Food Volume measured under each of its entries."""
 
     dish_id: str
     food: str
@@ -51,7 +51,7 @@ class WeighedServing:
 @dataclass(frozen=True)
 class DensityFit:
     densities: dict[str, float]
-    # The servings behind each entry's density, and those left out with the reason.
+    # The Servings behind each entry's density, and those left out with the reason.
     used: dict[str, list[WeighedServing]]
     unused: list[tuple[WeighedServing, str]]
 
@@ -72,7 +72,7 @@ def measure_servings(
 
 
 def fit_serving_densities(servings: Iterable[WeighedServing]) -> DensityFit:
-    """Fit each Vocabulary entry's density as the median over the servings measured under it."""
+    """Fit each Vocabulary entry's density as the median over the Servings measured under it."""
     low, high = DENSITY_RANGE
     used: dict[str, list[WeighedServing]] = defaultdict(list)
     unused = []
@@ -112,7 +112,7 @@ def left_out_masses(servings: Sequence[WeighedServing], table: FoodTable) -> dic
     """Each Dish's mass with densities fitted on the Dishes that share none of its food.
 
     This is what the fitted densities would give on a Dish they have not seen. Dishes that hold
-    the same serving, a food of the same weight photographed again, are left out together.
+    the same Serving, a food of the same weight photographed again, are left out together.
     """
     group_of = _shared_servings(servings)
     masses = {}
@@ -124,7 +124,7 @@ def left_out_masses(servings: Sequence[WeighedServing], table: FoodTable) -> dic
 
 
 def _shared_servings(servings: Iterable[WeighedServing]) -> dict[str, str]:
-    """Group the Dishes that a serving links: each Dish maps to one Dish of its group."""
+    """Group the Dishes that a Serving links: each Dish maps to one Dish of its group."""
     group_of: dict[str, str] = {}
 
     def find(dish_id: str) -> str:
@@ -140,7 +140,7 @@ def _shared_servings(servings: Iterable[WeighedServing]) -> dict[str, str]:
 
 
 def save_fit(fit: DensityFit, path: Path) -> None:
-    """Write the densities for `--densities` to read, with the servings behind each."""
+    """Write the densities for `--densities` to read, with the Servings behind each."""
 
     def row(serving: WeighedServing) -> dict:
         return {

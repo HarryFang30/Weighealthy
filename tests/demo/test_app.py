@@ -52,6 +52,22 @@ def test_the_page_and_what_it_needs_are_served(client):
     assert info["recognizes"] is True
     assert "rice" in info["vocabulary"] and "unknown" not in info["vocabulary"]
     assert info["shrink_to_px"] == MAX_SIDE_PX
+    assert info["side_photos"] is False
+
+
+def test_the_page_is_told_when_side_photos_are_measured(tmp_path):
+    reconstruction, masks, _ = top_down_scene(units_per_meter=2.0)
+    pipeline = Pipeline(
+        recognizer=FakeRecognizer(["rice"]),
+        segmenter=FakeSegmenter(masks),
+        reconstructor=FakeReconstructor(reconstruction),
+        anchor=FixedAnchor(0.5),
+        table=FoodTable.load(),
+    )
+    config = CONFIG.model_copy(update={"views": ViewsConfig(top_down=True, side_count=8)})
+    service = DemoService(pipeline, config, tmp_path)
+
+    assert TestClient(create_app(service)).get("/info").json()["side_photos"] is True
 
 
 def test_photos_are_sent_whole_when_their_focal_length_is_read(tmp_path):
@@ -72,10 +88,15 @@ def test_an_upload_returns_each_food_and_an_overlay(client, tmp_path):
     assert food["mass_g"] == pytest.approx(food["volume_ml"] * 0.7)
     assert body["mass_g"] == pytest.approx(food["mass_g"])
     assert body["notes"] == []
+    # The page lists the foods, each with the colour and ink of its marker on the overlay.
+    assert (food["color"], food["ink"]) == ("#ff9830", "#1d1d1f")
 
     overlay = client.get(body["breakdown"])
     assert overlay.headers["content-type"] == "image/jpeg"
-    assert max(Image.open(io.BytesIO(overlay.content)).size) <= OVERLAY_SIDE_PX
+    drawn = Image.open(io.BytesIO(overlay.content))
+    assert max(drawn.size) <= OVERLAY_SIDE_PX
+    # So the overlay is the photo alone, without the panel a saved report has.
+    assert drawn.width / drawn.height == pytest.approx(WIDTH / HEIGHT, rel=0.01)
     stored = json.loads((tmp_path / body["capture_id"] / "estimate.json").read_text())
     assert stored["mass_g"] == pytest.approx(body["mass_g"])
 

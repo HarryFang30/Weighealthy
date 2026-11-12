@@ -17,11 +17,16 @@ from weighealthy.demo.service import DemoService
 from weighealthy.domain import DishError
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.recognition.vocabulary import UNKNOWN
+from weighealthy.viz.overlay import food_colors, marker_ink
 
 MAX_SIDE_VIEWS = 16
 MAX_PHOTO_BYTES = 64 * 1024 * 1024
 UNREADABLE = 422
 TOO_LARGE = 413
+
+
+def _hex(color: tuple[int, int, int]) -> str:
+    return "#{:02x}{:02x}{:02x}".format(*color)
 
 
 def create_app(service: DemoService) -> FastAPI:
@@ -37,6 +42,7 @@ def create_app(service: DemoService) -> FastAPI:
     def info() -> dict:
         return {
             "recognizes": service.recognizes,
+            "side_photos": service.takes_side_photos,
             "vocabulary": vocabulary,
             # The page may shrink photos before sending them, unless their EXIF is needed.
             "shrink_to_px": None if service.reads_focal_length else MAX_SIDE_PX,
@@ -59,6 +65,7 @@ def create_app(service: DemoService) -> FastAPI:
         except DishError as error:
             raise HTTPException(UNREADABLE, f"Could not estimate this Dish: {error}") from error
         estimate = found.result.estimate
+        colors = food_colors(estimate)
         return {
             "capture_id": found.capture_id,
             "mass_g": estimate.mass_g,
@@ -71,6 +78,9 @@ def create_app(service: DemoService) -> FastAPI:
                     "density_g_per_ml": food.mass_g / food.volume_ml,
                     "mass_g": food.mass_g,
                     "energy_kcal": food.energy_kcal,
+                    # The overlay's marker for this food: its number is its place in this list.
+                    "color": _hex(colors[food.label.name]),
+                    "ink": _hex(marker_ink(colors[food.label.name])),
                 }
                 for food in estimate.foods
             ],

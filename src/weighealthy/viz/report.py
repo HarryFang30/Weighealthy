@@ -22,12 +22,15 @@ def save_report(
 ) -> Path:
     """Write the overlay, each food outlined on the Top-down View, and estimate.json.
 
-    The overlay is breakdown.png at the photo's size. Given web_side_px it is breakdown.jpg, no
-    longer than that, which a web page loads many times faster. Returns the overlay's path.
+    The overlay is breakdown.png at the photo's size, with a panel of each food's mass. Given
+    web_side_px it is breakdown.jpg, no longer than that, which a web page loads many times
+    faster, and without the panel, since the page lists the foods. Returns the overlay's path.
     """
     view = next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
     output.mkdir(parents=True, exist_ok=True)
-    overlay = render_breakdown(view.path, result.masks[view.id].foods, result.estimate)
+    overlay = render_breakdown(
+        view.path, result.masks[view.id].foods, result.estimate, panel=web_side_px is None
+    )
     if web_side_px is None:
         path = output / BREAKDOWN_FILE
         overlay.save(path)

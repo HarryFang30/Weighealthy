@@ -26,18 +26,48 @@ PALETTE = [
 PANEL_WIDTH = 460
 FILL_OPACITY = 0.38
 OUTLINE_PIXELS = 3
+# A marker's radius is this share of the photo's height. Without the panel the markers are larger,
+# since they alone tie each food to a list beside the photo, which is then shown small.
+MARKER_SHARE = 40
+LONE_MARKER_SHARE = 24
 PANEL_COLOR = (16, 24, 32)
+DARK_INK = (29, 29, 31)
+LIGHT_INK = (255, 255, 255)
 TEXT_COLOR = (240, 244, 248)
 MUTED_COLOR = (150, 170, 185)
 
 
-def render_breakdown(
-    image_path: Path, food_masks: Mapping[str, np.ndarray], estimate: DishEstimate
-) -> Image.Image:
-    """Return the View with numbered Food Masks and a panel of grams and calories per food."""
-    image = np.asarray(Image.open(image_path).convert("RGB"), dtype=np.float32)
+def food_colors(estimate: DishEstimate) -> dict[str, tuple[int, int, int]]:
+    """Return the colour each food is drawn in, in the order of the Estimate's foods."""
     names = [food.label.name for food in estimate.foods]
-    colors = {name: PALETTE[i % len(PALETTE)] for i, name in enumerate(names)}
+    return {name: PALETTE[i % len(PALETTE)] for i, name in enumerate(names)}
+
+
+def marker_ink(color: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Return the ink, dark or light, that reads better on a marker of this colour."""
+    red, green, blue = (
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in (channel / 255 for channel in color)
+    )
+    luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    # The luminance at which both inks contrast equally, by the WCAG contrast ratio.
+    return DARK_INK if luminance > 0.2 else LIGHT_INK
+
+
+def render_breakdown(
+    image_path: Path,
+    food_masks: Mapping[str, np.ndarray],
+    estimate: DishEstimate,
+    panel: bool = True,
+) -> Image.Image:
+    """Return the View with numbered Food Masks and a panel of grams and calories per food.
+
+    Without the panel it is the View alone, for a page that lists the foods itself: a food's
+    number is its place in the Estimate and its colour the one food_colors gives.
+    """
+    image = np.asarray(Image.open(image_path).convert("RGB"), dtype=np.float32)
+    colors = food_colors(estimate)
+    names = list(colors)
 
     for name in names:
         mask = food_masks.get(name)
@@ -49,16 +79,20 @@ def render_breakdown(
         image[outline] = color
 
     photo = Image.fromarray(image.astype(np.uint8))
+    if not panel:
+        radius = photo.height // LONE_MARKER_SHARE
+        _draw_markers(ImageDraw.Draw(photo), food_masks, names, colors, radius)
+        return photo
     canvas = Image.new("RGB", (photo.width + PANEL_WIDTH, photo.height), PANEL_COLOR)
     canvas.paste(photo, (0, 0))
     draw = ImageDraw.Draw(canvas)
-    _draw_markers(draw, food_masks, names, colors, photo.height)
+    _draw_markers(draw, food_masks, names, colors, photo.height // MARKER_SHARE)
     _draw_panel(draw, photo.width, photo.height, estimate, colors)
     return canvas
 
 
-def _draw_markers(draw, food_masks, names, colors, image_height: int) -> None:
-    radius = max(12, image_height // 40)
+def _draw_markers(draw, food_masks, names, colors, radius: int) -> None:
+    radius = max(12, radius)
     font = ImageFont.load_default(size=radius)
     for number, name in enumerate(names, start=1):
         mask = food_masks.get(name)
@@ -68,8 +102,8 @@ def _draw_markers(draw, food_masks, names, colors, image_height: int) -> None:
         sizes = ndimage.sum_labels(mask, labeled, index=range(1, regions + 1))
         row, column = ndimage.center_of_mass(mask, labeled, int(np.argmax(sizes)) + 1)
         box = (column - radius, row - radius, column + radius, row + radius)
-        draw.ellipse(box, fill=colors[name], outline="white", width=2)
-        draw.text((column, row), str(number), fill="white", font=font, anchor="mm")
+        draw.ellipse(box, fill=colors[name], outline="white", width=max(2, radius // 10))
+        draw.text((column, row), str(number), fill=marker_ink(colors[name]), font=font, anchor="mm")
 
 
 def _draw_panel(draw, left: int, height: int, estimate: DishEstimate, colors) -> None:

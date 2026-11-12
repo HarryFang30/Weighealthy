@@ -24,6 +24,10 @@ from weighealthy.domain import DishEstimate
 from weighealthy.estimation.food_table import UNKNOWN, FoodTable
 from weighealthy.experiments.calibration import DENSITY_RANGE, MIN_VOLUME_ML
 
+# Meat, the densest of common foods, is about 1.1 g/ml. A fitted density well above that says
+# the pipeline measured less Food Volume than the food has.
+DENSE = 1.2
+
 
 @dataclass(frozen=True)
 class WeighedServing:
@@ -162,7 +166,7 @@ def save_fit(fit: DensityFit, path: Path) -> None:
 
 
 def describe_fit(servings: Sequence[WeighedServing], fit: DensityFit, table: FoodTable) -> str:
-    """Each fitted density beside the table's, and the mass error the Dishes have with each."""
+    """Each fitted density beside the table's, and each Dish's mass with either."""
     lines = [
         f"{'Vocabulary entry':24} {'Dishes':>6} {'servings':>8} {'table':>6} {'fitted':>6}  g/ml"
     ]
@@ -174,20 +178,33 @@ def describe_fit(servings: Sequence[WeighedServing], fit: DensityFit, table: Foo
             f"{table.record(entry).density_g_per_ml:6.2f} {fit.densities[entry]:6.2f}"
         )
     lines += [f"Not used: {s.food} on {s.dish_id}: {reason}" for s, reason in fit.unused]
+    if dense := sorted(entry for entry, density in fit.densities.items() if density > DENSE):
+        lines.append(
+            f"Denser than {DENSE:g} g/ml, which few foods are, so part of each was probably "
+            f"out of sight: {', '.join(dense)}"
+        )
 
     weighed: dict[str, float] = defaultdict(float)
     for serving in servings:
         weighed[serving.dish_id] += serving.grams
-
-    def error(masses: Mapping[str, float]) -> float:
-        return mean(abs(masses[dish_id] - grams) for dish_id, grams in weighed.items())
-
+    masses = {
+        "table": dish_masses(servings, {}, table),
+        "fitted": dish_masses(servings, fit.densities, table),
+        "left out": left_out_masses(servings, table),
+    }
+    lines.append(f"\n{'Dish':40} {'weighed':>8} " + " ".join(f"{name:>8}" for name in masses))
+    for dish_id, grams in weighed.items():
+        row = " ".join(f"{by_dish[dish_id]:8.0f}" for by_dish in masses.values())
+        lines.append(f"{dish_id[:40]:40} {grams:8.1f} {row}")
+    table_g, fitted_g, left_out_g = (
+        mean(abs(by_dish[dish_id] - grams) for dish_id, grams in weighed.items())
+        for by_dish in masses.values()
+    )
     lines.append(
-        f"Mass error on {len(weighed)} Dishes: "
-        f"{error(dish_masses(servings, {}, table)):.1f} g with the table's densities, "
-        f"{error(dish_masses(servings, fit.densities, table)):.1f} g with the fitted ones on "
-        f"the Dishes they were fitted on, and {error(left_out_masses(servings, table)):.1f} g "
-        "with each Dish left out of its own fit, which is what to expect on a new Dish."
+        f"\nMass error on {len(weighed)} Dishes: {table_g:.1f} g with the table's densities, "
+        f"{fitted_g:.1f} g with the fitted ones on the Dishes they were fitted on, and "
+        f"{left_out_g:.1f} g with each Dish left out of its own fit, which is what to expect "
+        "on a new Dish."
     )
     groups = _shared_servings(servings)
     alone = sorted(

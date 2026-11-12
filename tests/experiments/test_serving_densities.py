@@ -139,3 +139,15 @@ def test_a_fit_is_described_by_the_mass_error_it_leaves():
     assert "27.5 g with the table's densities, 10.0 g with the fitted ones" in report
     assert "and 27.5 g with each Dish left out of its own fit" in report
     assert "Weighed as one serving only, so left out they take the table's density: tofu" in report
+    assert f"{'first':40}     60.0       50       70       80" in report
+    assert f"{'other':40}    170.0      125      160      135" in report
+    assert "Denser" not in report
+
+
+def test_a_fit_says_which_densities_are_too_high_to_be_a_whole_food():
+    servings = [_serving("wrap", "turkey", 73.0, 48.0), _serving("bowl", "rice", 50.0, 100.0)]
+
+    report = describe_fit(servings, fit_serving_densities(servings), FoodTable.load())
+
+    assert "Denser than 1.2 g/ml" in report
+    assert report.splitlines()[3].endswith("out of sight: turkey")

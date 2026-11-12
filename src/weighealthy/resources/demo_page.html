@@ -2,253 +2,1247 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Weighealthy</title>
 <style>
   :root {
-    --page: #f4f6f8; --card: #ffffff; --ink: #14202b; --muted: #5d6f7e; --line: #d9e0e6;
-    --accent: #1f8a5b; --accent-ink: #ffffff; --warn: #9a5b00; --warn-bg: #fff4dc;
-    --bad: #a3261f; --bad-bg: #fde8e6; --chip: #e6f3ec;
+    color-scheme: light dark;
+    --page: #f5f5f7; --card: #ffffff; --fill: #f5f5f7; --fill-2: #e8e8ed; --pop: #ffffff;
+    --ink: #1d1d1f; --ink-2: #6e6e73; --ink-3: #86868b; --hair: #d2d2d7; --line: #e8e8ed;
+    --blue: #0071e3; --blue-hover: #0077ed; --link: #0066cc; --blue-tint: rgba(0, 113, 227, 0.07);
+    --ring: rgba(0, 125, 250, 0.32);
+    --bad: #c9001a; --bad-bg: #fff2f4; --warn: #8a4b00; --warn-bg: #fff6e3;
+    --bar: rgba(255, 255, 255, 0.72); --bar-line: rgba(0, 0, 0, 0.1);
+    --shadow: 0 18px 48px rgba(0, 0, 0, 0.16);
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --page: #10181f; --card: #18232d; --ink: #e9eef2; --muted: #9fb0bd; --line: #2b3a47;
-      --accent: #37b37e; --accent-ink: #08130d; --warn: #ffcf7a; --warn-bg: #3a2c10;
-      --bad: #ff9c94; --bad-bg: #3d1a17; --chip: #1e3a2c;
+      --page: #000000; --card: #1d1d1f; --fill: #2c2c2e; --fill-2: #3a3a3c; --pop: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-3: #86868b; --hair: #48484a; --line: #303033;
+      --link: #2997ff; --blue-tint: rgba(41, 151, 255, 0.14); --ring: rgba(41, 151, 255, 0.4);
+      --bad: #ff6961; --bad-bg: rgba(255, 69, 58, 0.16); --warn: #ffd479; --warn-bg: rgba(255, 214, 10, 0.13);
+      --bar: rgba(22, 22, 23, 0.72); --bar-line: rgba(255, 255, 255, 0.14);
+      --shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0; background: var(--page); color: var(--ink);
-    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 17px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+      "Helvetica Neue", "PingFang SC", "Segoe UI", Roboto, Arial, sans-serif;
+    letter-spacing: -0.012em; -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
-  .lead { color: var(--muted); margin: 4px 0 20px; }
-  section, form {
-    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 18px; margin-bottom: 16px;
+  button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+  button { -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .sr {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
   }
-  .field { margin-bottom: 18px; }
-  .field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 2px; }
-  .hint { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
-  input[type=file], input[type=text] {
-    width: 100%; font: inherit; color: inherit; background: var(--page);
-    border: 1px solid var(--line); border-radius: 10px; padding: 10px;
+  .icon {
+    width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round;
   }
-  .row { display: flex; gap: 8px; }
-  .row input { flex: 1; min-width: 0; }
-  button {
-    font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 16px;
-    cursor: pointer; background: var(--accent); color: var(--accent-ink);
+
+  /* The bar across the top */
+  .bar {
+    position: sticky; top: 0; z-index: 20; background: var(--bar);
+    -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--bar-line);
   }
-  button.quiet { background: transparent; color: var(--accent); border: 1px solid var(--line); }
-  button:disabled { opacity: 0.55; cursor: progress; }
-  #go { width: 100%; padding: 14px; font-size: 17px; }
-  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .thumbs img { height: 76px; border-radius: 8px; border: 1px solid var(--line); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .bar-in {
+    max-width: 980px; height: 48px; margin: 0 auto; display: flex; align-items: center;
+    justify-content: space-between;
+    padding: 0 max(22px, env(safe-area-inset-right)) 0 max(22px, env(safe-area-inset-left));
+  }
+  .brand { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
+  .link {
+    border: 0; background: none; color: var(--link); cursor: pointer; padding: 8px 4px;
+    border-radius: 8px;
+  }
+  .link:hover { text-decoration: underline; }
+  .link.chev::after { content: " \203A"; }
+
+  main {
+    max-width: 980px; margin: 0 auto;
+    padding: 0 max(16px, env(safe-area-inset-right)) 56px max(16px, env(safe-area-inset-left));
+  }
+  .view.enter { animation: rise 0.6s var(--ease) both; }
+  .hero { text-align: center; padding: 60px 8px 44px; }
+  h1 {
+    margin: 0; font-size: clamp(40px, 8.4vw, 64px); line-height: 1.06; font-weight: 600;
+    letter-spacing: -0.028em;
+  }
+  .hero p {
+    margin: 16px auto 0; max-width: 30em; color: var(--ink-2); text-wrap: balance;
+    font-size: clamp(19px, 2.6vw, 24px); line-height: 1.3; letter-spacing: -0.01em;
+  }
+
+  /* A step */
+  .tile { background: var(--card); border-radius: 28px; padding: 40px; margin-bottom: 16px; }
+  .tile[inert] { opacity: 0.55; }
+  .eyebrow { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--ink-2); letter-spacing: 0; }
+  h2 { margin: 0; font-size: 32px; line-height: 1.125; font-weight: 600; letter-spacing: -0.02em; }
+  .tile-sub { margin: 10px 0 0; max-width: 36em; color: var(--ink-2); }
+
+  /* Photos */
+  .shots {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px;
+    align-items: start; margin-top: 28px;
+  }
+  .shots.single { grid-template-columns: minmax(0, 420px); }
+  .zone-cap {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    margin-bottom: 10px;
+  }
+  .zone-cap strong { font-size: 19px; font-weight: 600; letter-spacing: -0.015em; }
+  .zone-cap span { font-size: 14px; color: var(--ink-2); text-align: right; }
+  .drop {
+    width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; padding: 12px; text-align: center; cursor: pointer; color: var(--ink-2);
+    background: var(--fill); border: 1.5px dashed var(--hair); border-radius: 20px;
+    transition: border-color 0.2s, background 0.2s, color 0.2s;
+  }
+  .drop:hover, .drop:focus-visible, .dragging .drop {
+    border-color: var(--blue); background: var(--blue-tint); color: var(--link);
+  }
+  .drop.big { aspect-ratio: 1; }
+  .drop .art { width: 84px; height: 84px; stroke-width: 1.6; margin-bottom: 6px; }
+  .drop-title { font-weight: 600; color: var(--ink); }
+  .drop:hover .drop-title, .dragging .drop .drop-title { color: inherit; }
+  .drop-sub { font-size: 14px; }
+  .drop.cell { aspect-ratio: 1; border-radius: 16px; padding: 4px; font-size: 14px; font-weight: 600; }
+  .drop.cell .icon { width: 24px; height: 24px; }
+  .drop.wanted { animation: wanted 0.9s ease-out 2; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .pic {
+    position: relative; aspect-ratio: 1; border-radius: 16px; overflow: hidden; background: var(--fill);
+    animation: pop 0.25s var(--ease);
+  }
+  .pic.top { aspect-ratio: var(--ratio, 1); max-height: 72vh; border-radius: 20px; }
+  .pic.top img { object-fit: contain; }
+  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pic.loading img, .pic.bad img { visibility: hidden; }
+  .pic.loading::before {
+    content: ""; position: absolute; inset: 0; background-size: 220% 100%;
+    background-image: linear-gradient(100deg, transparent 25%, var(--fill-2) 50%, transparent 75%);
+    animation: shimmer 1.2s linear infinite;
+  }
+  .pic-note { display: none; }
+  .pic.bad { background: var(--bad-bg); }
+  .pic.bad .pic-note {
+    position: absolute; inset: 0; display: grid; place-items: center; padding: 34px 8px 8px;
+    text-align: center; font-size: 13px; line-height: 1.25; color: var(--bad);
+    overflow-wrap: anywhere;
+  }
+  .round, .glass {
+    position: absolute; border: 0; cursor: pointer; color: #fff; background: rgba(29, 29, 31, 0.66);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  }
+  .round, .chip button { display: grid; place-items: center; padding: 0; border-radius: 50%; }
+  .round { width: 28px; height: 28px; }
+  .round .icon { width: 13px; height: 13px; stroke-width: 2.6; }
+  .round::after, .glass::after { content: ""; position: absolute; inset: -8px; }
+  .glass {
+    display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px;
+    border-radius: 980px; font-size: 13px; font-weight: 600; letter-spacing: 0;
+  }
+  .glass .icon { width: 12px; height: 12px; stroke-width: 2.8; }
+  .round:focus-visible, .glass:focus-visible { outline-color: #fff; outline-offset: 2px; }
+  .pic .remove { top: 8px; right: 8px; }
+  .pic .glass { left: 8px; bottom: 8px; }
+  .pic.bad .promote { display: none; }
+  @media (hover: hover) {
+    .pic .promote { opacity: 0; transition: opacity 0.15s; }
+    .pic:hover .promote, .pic:focus-within .promote { opacity: 1; }
+  }
+  .aside { margin: 24px 0 0; font-size: 14px; color: var(--ink-2); }
+  #more { margin-top: 12px; }
+  @media (hover: none) { .hover-only { display: none; } }
+
+  /* Foods */
+  .combo { position: relative; margin-top: 24px; }
+  .field {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 58px;
+    padding: 10px 12px; background: var(--card); border: 1px solid var(--ink-3);
+    border-radius: 14px; cursor: text; transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .field:focus-within { border-color: var(--blue); box-shadow: 0 0 0 4px var(--ring); }
+  .field input {
+    flex: 1 1 150px; min-width: 110px; padding: 6px 4px; border: 0; outline: 0; background: transparent;
+  }
+  .field input::placeholder { color: var(--ink-3); }
+  .chips { display: contents; margin: 0; padding: 0; list-style: none; }
   .chip {
-    background: var(--chip); border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 15px;
-    display: inline-flex; align-items: center; gap: 4px;
+    display: inline-flex; align-items: center; gap: 2px; padding: 5px 5px 5px 14px;
+    background: var(--fill); border: 1px solid transparent; border-radius: 980px;
+    font-size: 15px; line-height: 1.3;
   }
-  .chip button { background: none; color: var(--muted); padding: 0 6px; font-size: 18px; line-height: 1; }
-  .total { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
-  .total strong { font-size: 52px; line-height: 1.1; letter-spacing: -0.02em; }
-  .total span { color: var(--muted); }
-  .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
-  th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th:first-child, td:first-child { text-align: left; white-space: normal; }
-  th { color: var(--muted); font-weight: 600; font-size: 14px; }
-  td small { color: var(--muted); display: block; }
-  .note, .error { border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
-  .note { background: var(--warn-bg); color: var(--warn); }
-  .error { background: var(--bad-bg); color: var(--bad); }
-  #overlay { width: 100%; border-radius: 10px; margin-top: 12px; display: block; }
-  [hidden] { display: none !important; }
+  .chip.unknown { background: transparent; border: 1px dashed var(--ink-3); }
+  .chip.new { animation: pop 0.2s var(--ease); }
+  .chip.again { animation: nudge 0.35s ease-in-out; }
+  .chip button {
+    width: 24px; height: 24px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer;
+  }
+  .chip button:hover { background: var(--fill-2); color: var(--ink); }
+  .chip .icon { width: 11px; height: 11px; stroke-width: 2.6; }
+  .suggest {
+    position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 6px); max-height: 336px;
+    overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--pop);
+    border: 1px solid var(--bar-line); border-radius: 16px; box-shadow: var(--shadow);
+  }
+  .suggest li { padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+  .suggest li b { font-weight: 600; }
+  .suggest li.typed { color: var(--ink-2); }
+  .suggest li[aria-selected="true"] { background: var(--blue); color: #fff; }
+  .field-note { min-height: 1.5em; margin: 10px 2px 0; font-size: 14px; color: var(--ink-2); }
+  .recent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .recent > span { font-size: 14px; color: var(--ink-2); margin-right: 2px; }
+  .ghost {
+    display: inline-flex; align-items: center; gap: 4px; padding: 5px 13px 5px 9px; cursor: pointer;
+    background: transparent; border: 1px solid var(--hair); border-radius: 980px;
+    font-size: 14px; color: var(--link); transition: border-color 0.15s, background 0.15s;
+  }
+  .ghost:hover { border-color: var(--link); background: var(--blue-tint); }
+  .ghost .icon { width: 12px; height: 12px; stroke-width: 2.4; }
+
+  /* The action */
+  .go { text-align: center; padding: 28px 0 12px; }
+  .primary {
+    min-width: 248px; padding: 17px 34px; border: 0; border-radius: 980px; cursor: pointer;
+    background: var(--blue); color: #fff; font-size: 17px; font-weight: 500; line-height: 1.18;
+    transition: background 0.2s, transform 0.1s, opacity 0.2s;
+  }
+  .primary:hover { background: var(--blue-hover); }
+  .primary:active { transform: scale(0.98); }
+  .primary[aria-disabled="true"] { opacity: 0.4; }
+  .summary { min-height: 1.5em; margin: 14px 0 0; font-size: 14px; color: var(--ink-2); }
+  .summary.nudge { color: var(--ink); animation: nudge 0.35s ease-in-out; }
+  .summary span { display: block; color: var(--warn); }
+  .progress { max-width: 420px; margin: 0 auto; }
+  .progress-line {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .spinner {
+    width: 20px; height: 20px; flex: none; border-radius: 50%; border: 2.5px solid var(--fill-2);
+    border-top-color: var(--blue); animation: spin 0.8s linear infinite;
+  }
+  .track { height: 6px; margin: 18px 0 10px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+  .fill { width: 0; height: 100%; border-radius: 3px; background: var(--blue); transition: width 0.2s; }
+  .fill.flow { width: 38%; transition: none; animation: flow 1.25s ease-in-out infinite; }
+  .alert {
+    display: flex; gap: 12px; max-width: 580px; margin: 20px auto 0; padding: 14px 16px;
+    border-radius: 16px; text-align: left;
+  }
+  .alert .icon { width: 22px; height: 22px; margin-top: 1px; }
+  .alert strong { display: block; font-weight: 600; }
+  .alert p { margin: 2px 0 0; font-size: 15px; color: var(--ink); }
+  .alert.bad { background: var(--bad-bg); color: var(--bad); }
+  .alert.warn { background: var(--warn-bg); color: var(--warn); margin: 12px 0 0; max-width: none; }
+
+  /* The result */
+  .result {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: auto 1fr;
+    grid-template-areas: "photo head" "photo list"; column-gap: 48px; padding-top: 40px;
+  }
+  .result-head { grid-area: head; }
+  .result-photo { grid-area: photo; align-self: start; position: sticky; top: 72px; }
+  .result-list { grid-area: list; margin-top: 28px; }
+  .mass {
+    margin: 2px 0 0; font-size: clamp(88px, 15vw, 132px); line-height: 1; font-weight: 600;
+    letter-spacing: -0.04em; font-variant-numeric: tabular-nums;
+  }
+  .mass .unit { margin-left: 0.1em; font-size: 0.36em; color: var(--ink-2); letter-spacing: -0.01em; }
+  .meta { margin: 12px 0 0; font-size: 19px; color: var(--ink-2); }
+  .share { display: flex; gap: 3px; height: 10px; margin-top: 28px; border-radius: 5px; overflow: hidden; }
+  .share span { min-width: 5px; border-radius: 2px; }
+  .photo-btn {
+    position: relative; display: block; width: 100%; min-height: 180px; padding: 0; border: 0;
+    border-radius: 28px; overflow: hidden; background: var(--fill-2); cursor: zoom-in;
+  }
+  .photo-btn img { display: block; width: 100%; height: auto; }
+  .photo-btn .round { right: 12px; bottom: 12px; width: 34px; height: 34px; pointer-events: none; }
+  .photo-btn .round .icon { width: 15px; height: 15px; stroke-width: 2.2; }
+  .caption { margin: 10px 4px 0; font-size: 14px; color: var(--ink-2); }
+  .foods { margin: 0; padding: 4px 20px; list-style: none; background: var(--card); border-radius: 22px; }
+  .foods li {
+    display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 14px;
+    align-items: center; padding: 15px 0; border-top: 1px solid var(--line);
+    animation: rise 0.6s var(--ease) both; animation-delay: calc(var(--n) * 60ms + 120ms);
+  }
+  .foods li:first-child { border-top: 0; }
+  .marker {
+    display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+    font-size: 14px; font-weight: 700; letter-spacing: 0;
+  }
+  .food-name { font-size: 19px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+  .food-sub { margin-top: 2px; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .food-mass { font-size: 24px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .food-mass small { margin-left: 2px; font-size: 15px; color: var(--ink-2); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 28px; }
+  .actions .primary { min-width: 0; padding: 14px 26px; }
+
+  footer {
+    max-width: 980px; margin: 0 auto; padding: 18px 22px max(28px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--bar-line); font-size: 12px; line-height: 1.4; color: var(--ink-3);
+    letter-spacing: 0;
+  }
+  dialog.zoom {
+    width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh;
+    margin: 0; padding: 16px; border: 0; background: transparent; cursor: zoom-out;
+  }
+  dialog.zoom[open] { display: grid; place-items: center; }
+  dialog.zoom::backdrop { background: rgba(0, 0, 0, 0.88); }
+  dialog.zoom img { max-width: 100%; max-height: calc(100dvh - 32px); border-radius: 14px; }
+  dialog.zoom .round { position: fixed; top: 16px; right: 16px; width: 36px; height: 36px; }
+  .toast {
+    position: fixed; z-index: 40; left: 16px; right: 16px; width: fit-content; margin: 0 auto;
+    bottom: max(24px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px;
+    padding: 10px 20px; border-radius: 22px;
+    background: rgba(44, 44, 46, 0.94); color: #f5f5f7; font-size: 15px; box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    animation: toast 0.3s var(--ease);
+  }
+  .toast button {
+    flex: none; margin-right: -10px; padding: 6px 14px; border: 0; border-radius: 980px; cursor: pointer;
+    background: rgba(255, 255, 255, 0.18); color: #fff; font-size: 14px; font-weight: 600;
+  }
+  .drop-hint { top: 64px; bottom: auto; pointer-events: none; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes pop { from { opacity: 0; transform: scale(0.9); } }
+  @keyframes toast { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  @keyframes flow { from { transform: translateX(-110%); } to { transform: translateX(280%); } }
+  @keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  @keyframes wanted { 50% { border-color: var(--blue); box-shadow: 0 0 0 5px var(--ring); } }
+
+  @media (max-width: 833px) {
+    .result { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "photo" "list"; padding-top: 28px; }
+    .result-head { text-align: center; }
+    .result-photo { position: static; margin-top: 28px; }
+    .actions { justify-content: center; }
+  }
+  @media (max-width: 733px) {
+    .hero { padding: 40px 4px 30px; }
+    .tile { padding: 26px 20px; border-radius: 24px; }
+    h2 { font-size: 26px; }
+    .shots { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .zone-cap { display: block; }
+    .zone-cap span { display: block; text-align: left; }
+    .drop.big { aspect-ratio: 16 / 10; }
+    .pic.top { width: min(100%, calc(46vh * var(--ratio, 1))); margin: 0 auto; }
+    .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .grid .pic, .drop.cell { border-radius: 12px; }
+    .grid .pic .remove { top: 4px; right: 4px; width: 24px; height: 24px; }
+    .grid .pic .glass { left: 4px; bottom: 4px; height: 24px; padding: 0 8px; font-size: 12px; }
+    .primary { width: 100%; }
+    .actions .primary { width: auto; }
+    .foods { padding: 4px 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important; animation-delay: 0s !important;
+      transition-duration: 0.01ms !important;
+    }
+    .spinner, .fill.flow { animation-duration: 1.6s !important; }
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V5M5.5 11.5L12 5l6.5 6.5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24">
+    <path d="M12 3.6L21.4 20H2.6L12 3.6zM12 10v4.6M12 17.4v.1"/>
+  </symbol>
+  <symbol id="i-above" viewBox="0 0 64 64">
+    <circle cx="26" cy="32" r="19"/><circle cx="26" cy="32" r="12"/>
+    <rect x="50" y="23" width="10" height="16" rx="2"/>
+  </symbol>
+</svg>
+
+<header class="bar">
+  <div class="bar-in">
+    <span class="brand">Weighealthy</span>
+    <button type="button" class="link" id="reset" hidden>New Dish</button>
+  </div>
+</header>
+
 <main>
-  <h1>Weighealthy</h1>
-  <p class="lead">Weigh each food on a Dish from photos, with a card beside it for scale.</p>
+  <div class="view" id="compose-view">
+    <section class="hero">
+      <h1>Weigh every food<br>on your plate.</h1>
+      <p>A few photos and a card for scale. Each food comes back in grams.</p>
+    </section>
 
-  <form id="form">
-    <div class="field">
-      <label for="top">Top-down photo</label>
-      <p class="hint">From directly above, with the whole Dish and the whole card in frame.</p>
-      <input id="top" type="file" accept="image/*" required>
-      <div class="thumbs" id="top-thumbs"></div>
-    </div>
-    <div class="field">
-      <label for="sides">Side photos</label>
-      <p class="hint">Four or more from around the Dish, each showing the card.</p>
-      <input id="sides" type="file" accept="image/*" multiple>
-      <div class="thumbs" id="side-thumbs"></div>
-    </div>
-    <div class="field">
-      <label for="food">Foods</label>
-      <p class="hint" id="food-hint">Name each food in English as it sits on the Dish.</p>
-      <div class="row">
-        <input id="food" type="text" list="vocabulary" autocomplete="off" placeholder="rice">
-        <button type="button" class="quiet" id="add">Add</button>
+    <form id="compose" novalidate>
+      <section class="tile" id="photos" aria-labelledby="photos-title">
+        <p class="eyebrow">Step 1</p>
+        <h2 id="photos-title">Add the photos</h2>
+        <p class="tile-sub">Lay a card flat beside the Dish and keep all of it in every photo.</p>
+        <div class="shots" id="shots">
+          <div data-zone="top">
+            <div class="zone-cap"><strong>From above</strong><span>One photo, straight down</span></div>
+            <div id="top-slot">
+              <button type="button" class="drop big" id="top-drop">
+                <svg class="icon art" aria-hidden="true"><use href="#i-above"/></svg>
+                <span class="drop-title">Choose a photo</span>
+                <span class="drop-sub hover-only">or drop it here</span>
+              </button>
+            </div>
+          </div>
+          <div data-zone="side" id="side-zone">
+            <div class="zone-cap">
+              <strong>From the sides</strong><span id="side-cap">Four or more, around the Dish</span>
+            </div>
+            <div class="grid" id="side-grid"></div>
+            <button type="button" class="ghost" id="more" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add more
+            </button>
+          </div>
+        </div>
+        <p class="aside hover-only" id="drop-tip">
+          You can also drop all the photos anywhere on this page. The first one by name goes on top.
+        </p>
+        <input class="sr" id="top-input" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+        <input class="sr" id="side-input" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
+      </section>
+
+      <section class="tile" id="naming" aria-labelledby="foods-title">
+        <p class="eyebrow">Step 2</p>
+        <h2 id="foods-title">Name the foods</h2>
+        <p class="tile-sub" id="food-hint">Type each food on the Dish.</p>
+        <div class="combo">
+          <div class="field" id="field">
+            <ul class="chips" id="chips" role="list" aria-label="Foods named"></ul>
+            <input id="food" type="text" role="combobox" aria-labelledby="foods-title"
+              aria-describedby="food-hint" aria-autocomplete="list" aria-expanded="false"
+              aria-controls="suggest" autocomplete="off" autocapitalize="none" autocorrect="off"
+              spellcheck="false" enterkeyhint="done" maxlength="60" placeholder="Type a food, such as rice">
+          </div>
+          <ul class="suggest" id="suggest" role="listbox" aria-label="Foods that match" hidden></ul>
+        </div>
+        <p class="field-note" id="food-note" aria-live="polite"></p>
+        <div class="recent" id="recent" hidden><span>Recent</span></div>
+      </section>
+
+      <section class="go">
+        <button class="primary" id="go" type="submit">Weigh this Dish</button>
+        <p class="summary" id="summary" aria-live="polite"></p>
+        <div class="progress" id="progress" hidden>
+          <div class="progress-line" role="status">
+            <span class="spinner" aria-hidden="true"></span><span id="stage"></span>
+            <span id="count" aria-hidden="true"></span>
+          </div>
+          <div class="track"><div class="fill" id="fill"></div></div>
+          <button type="button" class="link" id="cancel">Cancel</button>
+        </div>
+        <div class="alert bad" id="error" role="alert" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg>
+          <div><strong id="error-title"></strong><p id="error-text"></p></div>
+        </div>
+      </section>
+    </form>
+  </div>
+
+  <div class="view" id="result-view" hidden>
+    <section class="result" aria-labelledby="result-title">
+      <div class="result-head">
+        <p class="eyebrow" id="result-title" tabindex="-1">Estimated weight</p>
+        <p class="mass"><span id="mass">0</span><span class="unit">g</span></p>
+        <p class="meta" id="meta"></p>
+        <div class="share" id="share" role="img"></div>
       </div>
-      <datalist id="vocabulary"></datalist>
-      <div class="chips" id="chips"></div>
-    </div>
-    <button id="go" type="submit">Estimate</button>
-    <div class="error" id="error" hidden></div>
-  </form>
-
-  <section id="result" hidden>
-    <div class="total"><strong id="mass"></strong><span id="summary"></span></div>
-    <div class="scroll">
-      <table>
-        <thead><tr><th>Food</th><th>Volume</th><th>Density</th><th>Mass</th><th>Energy</th></tr></thead>
-        <tbody id="foods"></tbody>
-      </table>
-    </div>
-    <div id="notes"></div>
-    <img id="overlay" alt="Each food outlined on the Top-down View">
-  </section>
+      <div class="result-photo">
+        <button type="button" class="photo-btn" id="enlarge" aria-label="Enlarge the photo">
+          <img id="overlay" alt="The photo from above, with each food outlined and numbered">
+          <span class="round" aria-hidden="true"><svg class="icon"><use href="#i-expand"/></svg></span>
+        </button>
+        <p class="caption">Each number marks a food in the list.</p>
+      </div>
+      <div class="result-list">
+        <ol class="foods" id="foods"></ol>
+        <div id="notes"></div>
+        <p class="caption" id="origin" hidden></p>
+        <div class="actions">
+          <button type="button" class="primary" id="another">Weigh another Dish</button>
+          <button type="button" class="link chev" id="edit">Change the foods</button>
+        </div>
+      </div>
+    </section>
+  </div>
 </main>
 
+<footer>Weights are estimates. The photos you upload are kept by the service that runs this page.</footer>
+
+<dialog class="zoom" id="zoom" aria-label="The photo, enlarged">
+  <img id="zoom-image" alt="The photo from above, with each food outlined and numbered">
+  <button type="button" class="round" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+</dialog>
+<div class="toast drop-hint" id="drop-hint" hidden>Drop the photos anywhere</div>
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span></div>
+
 <script>
+"use strict";
+(() => {
 const $ = (id) => document.getElementById(id);
-const names = [];
-let shrinkTo = null;
+const SVG = "http://www.w3.org/2000/svg";
+const MAX_SIDES = 16;
+const WANTED_SIDES = 4;
+const THUMB_PX = 480;
+const RECENT_KEY = "weighealthy.recent";
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function node(tag, attrs, ...children) {
+  const element = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (key === "class") element.className = value;
+    else if (key.startsWith("on")) element.addEventListener(key.slice(2), value);
+    else if (value !== false && value != null) element.setAttribute(key, value === true ? "" : value);
+  }
+  element.append(...children.filter((child) => child != null && child !== false));
+  return element;
+}
+
+function icon(name) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", "#i-" + name);
+  svg.append(use);
+  return svg;
+}
+
+const plural = (count, one, many) => (count === 1 ? "1 " + one : count + " " + many);
+
+// ---- What the service does -------------------------------------------------------------------
+
+const info = { recognizes: true, sidePhotos: true, shrinkTo: 2048, vocabulary: [] };
+const known = new Set();
+const infoReady = fetch("/info")
+  .then((response) => (response.ok ? response.json() : Promise.reject(new Error("no info"))))
+  .then((body) => {
+    info.recognizes = body.recognizes !== false;
+    info.sidePhotos = body.side_photos !== false;
+    info.shrinkTo = body.shrink_to_px;
+    info.vocabulary = body.vocabulary || [];
+    info.vocabulary.forEach((name) => known.add(name));
+  })
+  .catch(() => toast("The service is not answering. Reload this page once it is running."))
+  .then(() => draw());
+
+// ---- Photos ----------------------------------------------------------------------------------
+
+let top = null;
+let sides = [];
+let line = Promise.resolve();
+
+async function decoded(file) {
+  try {
+    return await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    const image = new Image();
+    image.src = URL.createObjectURL(file);
+    try {
+      await image.decode();
+      return image;
+    } finally {
+      URL.revokeObjectURL(image.src);
+    }
+  }
+}
+
+function asJpeg(source, limit, quality) {
+  const width = source.naturalWidth || source.width;
+  const height = source.naturalHeight || source.height;
+  const scale = Math.min(1, limit / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+}
 
 // A phone's photo is several megabytes and the service measures at a smaller size anyway, so the
-// page sends it at that size. The browser turns the photo upright as it draws it.
-async function shrunk(file) {
-  if (!shrinkTo) return file;
+// page sends it at that size, and makes it ready as soon as it is chosen. The browser turns the
+// photo upright as it draws it. A photo this browser cannot read is not sent.
+async function prepare(photo) {
+  await infoReady;
+  let source = null;
   try {
-    const photo = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, shrinkTo / Math.max(photo.width, photo.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(photo.width * scale);
-    canvas.height = Math.round(photo.height * scale);
-    canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
-    return blob || file;
+    source = await decoded(photo.file);
+    photo.ratio = (source.naturalWidth || source.width) / (source.naturalHeight || source.height);
+    photo.blob = (info.shrinkTo && (await asJpeg(source, info.shrinkTo, 0.92))) || photo.file;
+    const thumb = await asJpeg(source, THUMB_PX, 0.8);
+    photo.thumb = URL.createObjectURL(thumb || photo.file);
   } catch {
-    return file;
+    photo.bad = true;
   }
+  if (source && source.close) source.close();
+  paint(photo);
+  drawSummary();
 }
 
-function cell(row, text, small) {
-  const td = row.insertCell();
-  td.textContent = text;
-  if (small) {
-    const note = document.createElement("small");
-    note.textContent = small;
-    td.appendChild(note);
+function makePhoto(file) {
+  const photo = {
+    file, name: file.name || "photo", blob: null, thumb: "", ratio: 1, bad: false, view: null,
+  };
+  // One at a time: a phone has no room to decode five 24-megapixel photos at once.
+  photo.ready = line = line.then(() => prepare(photo));
+  return photo;
+}
+
+const isPhoto = (file) =>
+  file.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp|bmp|tiff?)$/i.test(file.name);
+const sameFile = (photo, file) =>
+  photo.file.name === file.name && photo.file.size === file.size &&
+  photo.file.lastModified === file.lastModified;
+
+function addPhotos(files, zone) {
+  const all = [...files];
+  const photos = all.filter(isPhoto);
+  const held = [top, ...sides].filter(Boolean);
+  const fresh = photos
+    .filter((file) => !held.some((photo) => sameFile(photo, file)))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (!fresh.length) {
+    if (all.length) toast(photos.length ? "Already added." : "Only photos can be added.");
+    return;
   }
-}
-
-function showThumbs(input, target) {
-  target.replaceChildren(...[...input.files].map((file) => {
-    const image = document.createElement("img");
-    image.src = URL.createObjectURL(file);
-    image.alt = file.name;
-    return image;
-  }));
-}
-
-function drawChips() {
-  $("chips").replaceChildren(...names.map((name, index) => {
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    chip.textContent = name;
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "×";
-    remove.setAttribute("aria-label", "Remove " + name);
-    remove.onclick = () => { names.splice(index, 1); drawChips(); };
-    chip.appendChild(remove);
-    return chip;
-  }));
-}
-
-function addFood() {
-  for (const name of $("food").value.split(",")) {
-    const clean = name.trim().toLowerCase();
-    if (clean && !names.includes(clean)) names.push(clean);
+  const onTop = zone === "top" || (zone === "any" && !top) ? fresh.shift() : null;
+  const room = info.sidePhotos ? MAX_SIDES - sides.length : 0;
+  if (fresh.length > room) {
+    toast(info.sidePhotos
+      ? "A Dish takes up to " + MAX_SIDES + " side photos."
+      : "Only the photo from above is used.");
   }
-  $("food").value = "";
-  drawChips();
+  if (onTop) top = makePhoto(onTop);
+  sides.push(...fresh.slice(0, room).map(makePhoto));
+  hideError();
+  draw();
 }
 
-$("top").onchange = () => showThumbs($("top"), $("top-thumbs"));
-$("sides").onchange = () => showThumbs($("sides"), $("side-thumbs"));
-$("add").onclick = addFood;
-$("food").onkeydown = (event) => {
-  if (event.key === "Enter" || event.key === ",") { event.preventDefault(); addFood(); }
+function removePhoto(photo) {
+  if (photo === top) top = null;
+  sides = sides.filter((other) => other !== photo);
+  draw();
+  (photo.kind === "top" ? topDrop : sides.length < WANTED_SIDES ? addCells[0] : $("more")).focus();
+}
+
+function promote(photo) {
+  sides = sides.filter((other) => other !== photo);
+  if (top) sides.unshift(top);
+  top = photo;
+  draw();
+  top.view.querySelector(".glass").focus();
+}
+
+function paint(photo) {
+  if (!photo.view) return;
+  const image = photo.view.querySelector("img");
+  photo.view.classList.toggle("loading", !photo.thumb && !photo.bad);
+  photo.view.classList.toggle("bad", photo.bad);
+  if (photo.thumb && image.getAttribute("src") !== photo.thumb) image.src = photo.thumb;
+  photo.view.style.setProperty("--ratio", Math.min(1.6, Math.max(0.7, photo.ratio || 1)));
+  photo.view.querySelector(".pic-note").textContent = photo.bad ? "Can’t read " + photo.name : "";
+}
+
+function picture(photo, kind) {
+  if (!photo.view || photo.kind !== kind) {
+    const isTop = kind === "top";
+    photo.kind = kind;
+    photo.view = node("div", { class: isTop ? "pic top" : "pic" },
+      node("img", { alt: isTop ? "The photo from above" : "A side photo", draggable: "false" }),
+      node("span", { class: "pic-note" }),
+      isTop
+        ? node("button", { type: "button", class: "glass", onclick: () => $("top-input").click() },
+            "Replace")
+        : node("button", {
+            type: "button", class: "glass promote", title: "Use as the photo from above",
+            "aria-label": "Use as the photo from above", onclick: () => promote(photo),
+          }, icon("up"), "Top"),
+      node("button", {
+        type: "button", class: "round remove", onclick: () => removePhoto(photo),
+        "aria-label": isTop ? "Remove the photo from above" : "Remove this side photo",
+      }, icon("x")));
+  }
+  paint(photo);
+  return photo.view;
+}
+
+const topDrop = $("top-drop");
+const addCells = Array.from({ length: WANTED_SIDES }, (_, index) =>
+  node("button", {
+    type: "button", class: "drop cell", "aria-label": "Add side photos",
+    tabindex: index ? "-1" : null, "aria-hidden": index ? "true" : null,
+    onclick: () => $("side-input").click(),
+  }, icon("plus"), index === 0 && node("span", {}, "Add")));
+
+function drawPhotos() {
+  $("top-slot").replaceChildren(top ? picture(top, "top") : topDrop);
+  $("side-grid").replaceChildren(
+    ...sides.map((photo) => picture(photo, "side")),
+    ...addCells.slice(0, Math.max(0, WANTED_SIDES - sides.length)));
+  $("more").hidden = sides.length < WANTED_SIDES || sides.length >= MAX_SIDES;
+  $("side-cap").textContent = !sides.length
+    ? "Four or more, around the Dish"
+    : plural(sides.length, "photo", "photos") + (sides.length < WANTED_SIDES ? " · four or more is best" : "");
+  $("side-zone").hidden = !info.sidePhotos;
+  $("shots").classList.toggle("single", !info.sidePhotos);
+  $("drop-tip").hidden = !info.sidePhotos;
+}
+
+topDrop.onclick = () => $("top-input").click();
+$("more").onclick = () => $("side-input").click();
+$("top-input").onchange = (event) => {
+  addPhotos(event.target.files, "top");
+  event.target.value = "";
+};
+$("side-input").onchange = (event) => {
+  addPhotos(event.target.files, "side");
+  event.target.value = "";
 };
 
-fetch("/info").then((response) => response.json()).then((info) => {
-  $("vocabulary").replaceChildren(...info.vocabulary.map((name) => {
-    const option = document.createElement("option");
-    option.value = name;
-    return option;
-  }));
-  shrinkTo = info.shrink_to_px;
-  $("food-hint").textContent = info.recognizes
-    ? "Name each food in English as it sits on the Dish, or leave this empty to have them recognized. Named foods are weighed more reliably."
-    : "Name each food in English as it sits on the Dish.";
+// Dropping a file on a page that does not take it would replace the page with that file.
+let dragDepth = 0;
+const carriesFiles = (event) => [...((event.dataTransfer || {}).types || [])].includes("Files");
+const takesPhotos = () => view === "compose" && !busy;
+function endDrag() {
+  dragDepth = 0;
+  document.body.classList.remove("dragging");
+  $("drop-hint").hidden = true;
+}
+addEventListener("dragenter", (event) => {
+  if (!carriesFiles(event) || !takesPhotos()) return;
+  dragDepth += 1;
+  document.body.classList.add("dragging");
+  $("drop-hint").hidden = false;
+});
+addEventListener("dragover", (event) => {
+  if (carriesFiles(event)) event.preventDefault();
+});
+addEventListener("dragleave", (event) => {
+  if (!carriesFiles(event)) return;
+  dragDepth -= 1;
+  if (dragDepth <= 0) endDrag();
+});
+addEventListener("drop", (event) => {
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  endDrag();
+  if (!takesPhotos()) return;
+  const zone = event.target.closest ? event.target.closest("[data-zone]") : null;
+  addPhotos(event.dataTransfer.files, zone ? zone.dataset.zone : "any");
+});
+addEventListener("paste", (event) => {
+  const files = [...((event.clipboardData || {}).files || [])];
+  if (!files.length || !takesPhotos()) return;
+  event.preventDefault();
+  addPhotos(files, "any");
 });
 
-$("form").onsubmit = async (event) => {
-  event.preventDefault();
-  addFood();
-  const started = Date.now();
-  $("error").hidden = true;
-  $("go").disabled = true;
-  const tick = setInterval(() => {
-    $("go").textContent = "Measuring… " + Math.round((Date.now() - started) / 1000) + " s";
-  }, 250);
+// ---- Foods -----------------------------------------------------------------------------------
+
+let names = [];
+let options = [];
+let active = -1;
+let newest = "";
+const food = $("food");
+const clean = (text) => text.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 60);
+
+function recent() {
   try {
-    const form = new FormData();
-    form.append("top", await shrunk($("top").files[0]), "top.jpg");
-    for (const file of $("sides").files) form.append("sides", await shrunk(file), file.name);
-    form.append("foods", names.join(","));
-    const response = await fetch("/estimate", { method: "POST", body: form });
-    const body = await response.json().catch(() => null);
-    if (!response.ok || !body) {
-      const detail = body && typeof body.detail === "string" ? body.detail : "";
-      throw new Error(detail || "The service answered " + response.status + ".");
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((name) => typeof name === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function remember(used) {
+  try {
+    const list = [...used, ...recent().filter((name) => !used.includes(name))].slice(0, 12);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // A browser that keeps nothing still weighs.
+  }
+}
+
+function addNames(list) {
+  for (const text of list) {
+    const name = clean(text);
+    if (!name) continue;
+    if (names.includes(name)) {
+      newest = "";
+      drawFoods(name);
+      continue;
     }
-    $("mass").textContent = Math.round(body.mass_g) + " g";
-    $("summary").textContent =
-      Math.round(body.energy_kcal) + " kcal · measured in " + body.seconds.toFixed(1) + " s";
-    $("foods").replaceChildren();
-    for (const food of body.foods) {
-      const row = $("foods").insertRow();
-      cell(row, food.name, food.entry === food.name ? "" : "taken as " + food.entry);
-      cell(row, Math.round(food.volume_ml) + " ml");
-      cell(row, food.density_g_per_ml.toFixed(2) + " g/ml");
-      cell(row, Math.round(food.mass_g) + " g");
-      cell(row, Math.round(food.energy_kcal) + " kcal");
-    }
-    $("notes").replaceChildren(...body.notes.map((text) => {
-      const note = document.createElement("div");
-      note.className = "note";
-      note.textContent = text;
-      return note;
-    }));
-    $("overlay").src = body.breakdown;
-    $("result").hidden = false;
-    $("result").scrollIntoView({ behavior: "smooth" });
-  } catch (error) {
-    $("error").textContent = error.message;
-    $("error").hidden = false;
-  } finally {
-    clearInterval(tick);
-    $("go").disabled = false;
-    $("go").textContent = "Estimate";
+    names.push(name);
+    newest = name;
+  }
+  hideError();
+  drawFoods();
+  drawSummary();
+}
+
+function removeName(name) {
+  names = names.filter((other) => other !== name);
+  newest = "";
+  drawFoods();
+  drawSummary();
+  food.focus();
+}
+
+function drawFoods(again) {
+  $("chips").replaceChildren(...names.map((name) => {
+    const state = (known.size && !known.has(name) ? " unknown" : "") +
+      (name === newest ? " new" : "") + (name === again ? " again" : "");
+    return node("li", { class: "chip" + state, role: "listitem" }, name,
+      node("button", {
+        type: "button", "aria-label": "Remove " + name, onclick: () => removeName(name),
+      }, icon("x")));
+  }));
+  const unknown = known.size ? names.filter((name) => !known.has(name)) : [];
+  $("food-note").textContent = unknown.length
+    ? "Not in the food list: " + unknown.join(", ") + ". A similar food’s density is used."
+    : "";
+  food.placeholder = names.length ? "Add another food" : "Type a food, such as rice";
+  $("food-hint").textContent = info.recognizes
+    ? "Type each food on the Dish. Leave this empty to have the foods recognized, which is less reliable."
+    : "Type each food on the Dish.";
+  const offers = recent().filter((name) => !names.includes(name)).slice(0, 8);
+  $("recent").hidden = !offers.length;
+  $("recent").replaceChildren($("recent").firstElementChild, ...offers.map((name) =>
+    node("button", { type: "button", class: "ghost", onclick: () => addNames([name]) },
+      icon("plus"), name)));
+}
+
+function matches(query) {
+  const starts = [];
+  const words = [];
+  const inside = [];
+  for (const name of info.vocabulary) {
+    if (names.includes(name)) continue;
+    const at = name.indexOf(query);
+    if (at === 0) starts.push(name);
+    else if (at > 0 && /[\s(/-]/.test(name[at - 1])) words.push(name);
+    else if (at > 0) inside.push(name);
+  }
+  const short = (a, b) => a.length - b.length || a.localeCompare(b);
+  return [...starts.sort(short), ...words.sort(short), ...inside.sort(short)].slice(0, 7);
+}
+
+function drawOptions() {
+  const query = clean(food.value);
+  options = query ? matches(query).map((name) => ({ name })) : [];
+  if (query && !known.has(query) && !names.includes(query)) options.push({ name: query, typed: true });
+  active = options.length && !options[0].typed ? 0 : -1;
+  $("suggest").replaceChildren(...options.map((option, index) => {
+    const at = option.name.indexOf(query);
+    const label = option.typed
+      ? ["Use “" + option.name + "” as typed"]
+      : [option.name.slice(0, at), node("b", {}, query), option.name.slice(at + query.length)];
+    return node("li", {
+      id: "option-" + index, role: "option", class: option.typed ? "typed" : "",
+      onmousedown: (event) => event.preventDefault(), onclick: () => choose(index),
+    }, ...label);
+  }));
+  $("suggest").hidden = !options.length;
+  food.setAttribute("aria-expanded", String(options.length > 0));
+  markActive();
+}
+
+function markActive() {
+  options.forEach((_, index) => {
+    const option = $("option-" + index);
+    option.setAttribute("aria-selected", String(index === active));
+    if (index === active) option.scrollIntoView({ block: "nearest" });
+  });
+  if (active >= 0) food.setAttribute("aria-activedescendant", "option-" + active);
+  else food.removeAttribute("aria-activedescendant");
+}
+
+function closeOptions() {
+  options = [];
+  active = -1;
+  $("suggest").hidden = true;
+  food.setAttribute("aria-expanded", "false");
+  food.removeAttribute("aria-activedescendant");
+}
+
+function choose(index) {
+  const name = options[index].name;
+  food.value = "";
+  closeOptions();
+  addNames([name]);
+  food.focus();
+}
+
+function takeTyped() {
+  const typed = food.value;
+  food.value = "";
+  closeOptions();
+  if (clean(typed)) addNames(typed.split(","));
+}
+
+food.oninput = () => {
+  if (food.value.includes(",")) takeTyped();
+  else drawOptions();
+};
+food.onkeydown = (event) => {
+  if (event.isComposing) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (!options.length) return;
+    event.preventDefault();
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    active = (active + step + options.length) % options.length;
+    markActive();
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    if (active >= 0) choose(active);
+    else takeTyped();
+  } else if (event.key === "Escape" && options.length) {
+    event.preventDefault();
+    closeOptions();
+  } else if (event.key === "Backspace" && !food.value && names.length) {
+    removeName(names[names.length - 1]);
   }
 };
+food.onblur = () => setTimeout(() => {
+  if (document.activeElement !== food) takeTyped();
+}, 150);
+$("field").onclick = (event) => {
+  if (event.target === $("field")) food.focus();
+};
+
+// ---- Weighing --------------------------------------------------------------------------------
+
+let busy = false;
+let request = null;
+let ticker = 0;
+let sentNames = [];
+
+function check() {
+  if (!top) return { text: "Add the photo from above to start.", point: topDrop };
+  if ([top, ...sides].some((photo) => photo.bad)) {
+    return { text: "Remove the photo that can’t be read, or add it as a JPEG or PNG.", point: $("photos") };
+  }
+  if (!info.recognizes && !names.length) return { text: "Name the foods to start.", point: food };
+  const photos = plural(1 + (info.sidePhotos ? sides.length : 0), "photo", "photos");
+  const foods = names.length ? plural(names.length, "food", "foods") + " named" : "foods recognized for you";
+  const few = info.sidePhotos && sides.length < WANTED_SIDES;
+  return {
+    ok: true, text: photos + " · " + foods,
+    warn: few ? "With fewer than four side photos the weight is less reliable." : "",
+  };
+}
+
+function drawSummary() {
+  const state = check();
+  $("go").setAttribute("aria-disabled", String(!state.ok));
+  $("summary").className = "summary";
+  $("summary").replaceChildren(state.text, state.warn ? node("span", {}, state.warn) : "");
+  $("reset").hidden = busy || (view === "compose" && !top && !sides.length && !names.length);
+}
+
+function draw() {
+  drawPhotos();
+  drawFoods();
+  drawSummary();
+}
+
+function setBusy(on) {
+  busy = on;
+  clearInterval(ticker);
+  $("go").hidden = on;
+  $("summary").hidden = on;
+  $("progress").hidden = !on;
+  $("photos").inert = on;
+  $("naming").inert = on;
+  $("fill").className = "fill";
+  $("fill").style.width = "0";
+  $("count").textContent = "";
+  drawSummary();
+}
+
+function hideError() {
+  $("error").hidden = true;
+}
+
+function showError(title, text) {
+  $("error-title").textContent = title;
+  $("error-text").textContent = text;
+  $("error").hidden = false;
+  $("error").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+}
+
+function explain(status, body) {
+  const detail = body && typeof body.detail === "string"
+    ? body.detail.replace(/^Could not estimate this Dish:\s*/, "") : "";
+  if (!status) return ["Couldn’t reach the service", "Check the connection, then try again."];
+  if (status === 413) return ["A photo is too large", "Each photo can be up to 64 MB."];
+  if (status !== 422 || !detail) {
+    return ["Something went wrong", "The service answered " + status + ". Try again in a moment."];
+  }
+  let text = detail;
+  if (/card/i.test(detail)) {
+    text = "The card wasn’t found in the photos. Lay it flat beside the Dish, keep all of it in " +
+      "every photo, and keep glare off it.";
+  } else if (/no food found/i.test(detail)) {
+    text = "No food was found in the photos. Check the food names, and that the photo from " +
+      "above shows the whole Dish.";
+  } else if (/not a photo/i.test(detail)) {
+    text = "One of the files isn’t a photo that can be read. Use JPEG or PNG photos.";
+  }
+  console.warn(detail);
+  return ["This Dish couldn’t be measured", text];
+}
+
+function send(form, onUpload) {
+  return new Promise((resolve, reject) => {
+    request = new XMLHttpRequest();
+    request.open("POST", "/estimate");
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onUpload(event.loaded / event.total);
+    };
+    request.upload.onload = () => onUpload(1);
+    request.onload = () => {
+      let body = null;
+      try {
+        body = JSON.parse(request.responseText);
+      } catch {
+        // A crash answers with no JSON; the status says enough.
+      }
+      resolve({ status: request.status, body });
+    };
+    request.onerror = request.ontimeout = () => resolve({ status: 0, body: null });
+    request.onabort = () => reject(new Error("cancelled"));
+    request.send(form);
+  });
+}
+
+async function weigh() {
+  if (busy) return;
+  takeTyped();
+  const state = check();
+  if (!state.ok) {
+    $("summary").classList.add("nudge");
+    state.point.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+    if (state.point === topDrop) {
+      topDrop.classList.remove("wanted");
+      requestAnimationFrame(() => topDrop.classList.add("wanted"));
+    }
+    state.point.focus({ preventScroll: true });
+    return;
+  }
+  hideError();
+  setBusy(true);
+  $("stage").textContent = "Getting the photos ready…";
+  $("progress").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  const used = [top, ...(info.sidePhotos ? sides : [])];
+  await Promise.all(used.map((photo) => photo.ready));
+  if (!busy) return;
+  if (used.some((photo) => photo.bad)) {
+    setBusy(false);
+    return;
+  }
+  const form = new FormData();
+  used.forEach((photo, index) => form.append(index ? "sides" : "top", photo.blob, index + ".jpg"));
+  form.append("foods", names.join(","));
+  sentNames = [...names];
+  let measuring = false;
+  let answer;
+  try {
+    answer = await send(form, (sent) => {
+      if (measuring) return;
+      if (sent < 1) {
+        $("stage").textContent = "Sending the photos…";
+        $("count").textContent = Math.round(sent * 100) + "%";
+        $("fill").style.width = sent * 100 + "%";
+        return;
+      }
+      measuring = true;
+      const started = Date.now();
+      $("stage").textContent = "Measuring…";
+      const tick = () => {
+        $("count").textContent = Math.round((Date.now() - started) / 1000) + " s";
+      };
+      tick();
+      ticker = setInterval(tick, 250);
+      $("fill").style.width = "";
+      $("fill").className = "fill flow";
+    });
+  } catch {
+    return;
+  }
+  setBusy(false);
+  if (answer.status === 200 && answer.body) showResult(answer.body);
+  else showError(...explain(answer.status, answer.body));
+}
+
+$("compose").onsubmit = (event) => {
+  event.preventDefault();
+  weigh();
+};
+$("cancel").onclick = () => {
+  setBusy(false);
+  if (request) request.abort();
+  $("go").focus();
+};
+
+// ---- The result ------------------------------------------------------------------------------
+
+let view = "compose";
+let result = null;
+
+function countUp(element, value) {
+  const final = String(Math.round(value));
+  if (reduced) {
+    element.textContent = final;
+    return;
+  }
+  const started = performance.now();
+  const step = (now) => {
+    const part = Math.min(1, (now - started) / 800);
+    element.textContent = String(Math.round(value * (1 - Math.pow(1 - part, 3))));
+    if (part < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  // A page in the background draws no frames, and must still end on the weight.
+  setTimeout(() => { element.textContent = final; }, 900);
+}
+
+function showResult(body) {
+  result = body;
+  remember(sentNames);
+  countUp($("mass"), body.mass_g);
+  $("meta").textContent =
+    Math.round(body.energy_kcal) + " kcal · measured in " + body.seconds.toFixed(1) + " s";
+  const total = body.mass_g || 1;
+  $("share").replaceChildren(...body.foods.map((item) =>
+    node("span", { style: "flex-grow:" + Math.max(item.mass_g, 0) + ";background:" + item.color })));
+  $("share").setAttribute("aria-label", "Share of the weight: " + body.foods.map((item) =>
+    item.name + " " + Math.round((100 * item.mass_g) / total) + "%").join(", "));
+  $("foods").replaceChildren(...body.foods.map((item, index) => {
+    const entry = item.entry === item.name ? ""
+      : item.entry === "unknown" ? "typical density · " : "as " + item.entry + " · ";
+    return node("li", { style: "--n:" + index },
+      node("span", {
+        class: "marker", style: "background:" + item.color + ";color:" + item.ink,
+      }, String(index + 1)),
+      node("div", {},
+        node("div", { class: "food-name" }, item.name),
+        node("div", { class: "food-sub" }, entry + Math.round(item.volume_ml) + " ml × " +
+          item.density_g_per_ml.toFixed(2) + " g/ml · " + Math.round(item.energy_kcal) + " kcal")),
+      node("div", { class: "food-mass" }, String(Math.round(item.mass_g)), node("small", {}, "g")));
+  }));
+  $("notes").replaceChildren(...body.notes.map((text) =>
+    node("div", { class: "alert warn" }, icon("warn"), node("div", {}, node("p", {}, text)))));
+  $("origin").hidden = sentNames.length > 0;
+  $("origin").textContent = "These foods were recognized from the photos. If a name is wrong, change the foods.";
+  $("overlay").src = body.breakdown;
+  $("zoom-image").src = body.breakdown;
+  history.pushState({ view: "result" }, "");
+  show("result");
+}
+
+function show(next, focus) {
+  view = next;
+  for (const name of ["compose", "result"]) {
+    $(name + "-view").hidden = name !== next;
+    $(name + "-view").classList.toggle("enter", name === next);
+  }
+  window.scrollTo(0, 0);
+  drawSummary();
+  (focus || (next === "result" ? $("result-title") : null))?.focus({ preventScroll: true });
+}
+
+function leaveResult(focus) {
+  pendingFocus = focus || null;
+  if (history.state && history.state.view === "result") history.back();
+  else show("compose", pendingFocus);
+}
+
+let pendingFocus = null;
+addEventListener("popstate", (event) => {
+  const next = event.state && event.state.view === "result" && result ? "result" : "compose";
+  show(next, next === "compose" ? pendingFocus : null);
+  pendingFocus = null;
+});
+
+function clearDish() {
+  const kept = { top, sides, names };
+  top = null;
+  sides = [];
+  names = [];
+  newest = "";
+  food.value = "";
+  closeOptions();
+  hideError();
+  draw();
+  return kept;
+}
+
+$("another").onclick = () => {
+  clearDish();
+  result = null;
+  leaveResult(topDrop);
+};
+$("edit").onclick = () => {
+  if (!sentNames.length && result) {
+    names = [...new Set(result.foods.map((item) => clean(item.name)).filter(Boolean))];
+    newest = "";
+    drawFoods();
+    drawSummary();
+  }
+  leaveResult(food);
+};
+$("reset").onclick = () => {
+  if (view === "result") {
+    $("another").click();
+    return;
+  }
+  const kept = clearDish();
+  toast("Cleared.", "Undo", () => {
+    ({ top, sides, names } = kept);
+    draw();
+  });
+  topDrop.focus();
+};
+
+const zoom = $("zoom");
+$("enlarge").onclick = () => {
+  if (zoom.showModal) zoom.showModal();
+  else window.open(result.breakdown);
+};
+zoom.onclick = () => zoom.close();
+
+// ---- A short message at the foot of the page -------------------------------------------------
+
+let toastTimer = 0;
+function toast(text, action, run) {
+  clearTimeout(toastTimer);
+  const close = () => { $("toast").hidden = true; };
+  $("toast").replaceChildren(node("span", {}, text));
+  if (action) {
+    $("toast").append(node("button", { type: "button", onclick: () => { close(); run(); } }, action));
+  }
+  $("toast").hidden = false;
+  toastTimer = setTimeout(close, action ? 7000 : 4000);
+}
+
+draw();
+})();
 </script>
 </body>
 </html>

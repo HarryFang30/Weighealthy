@@ -13,15 +13,12 @@ keeps, and each food's volume and mass at the first quantile. A Dish that fails 
 from __future__ import annotations
 
 import argparse
-import csv
 import json
-from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from weighealthy.data.captures import load_capture
+from weighealthy.data.captures import load_capture, load_weighed_foods
 from weighealthy.domain import DishError
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline import Pipeline, PipelineConfig, PipelineResult
@@ -35,25 +32,6 @@ from weighealthy.segmentation.sam3 import Sam3Segmenter
 
 TOP_VIEW = "top"
 CLOSE_G = 20.0
-
-
-@dataclass(frozen=True)
-class WeighedFood:
-    set: str
-    food: str
-    grams: float
-    names: tuple[str, ...]
-
-
-def read_foods(path: Path) -> dict[str, list[WeighedFood]]:
-    foods: dict[str, list[WeighedFood]] = defaultdict(list)
-    with open(path, newline="") as handle:
-        for row in csv.DictReader(handle):
-            names = tuple(name.strip().lower() for name in row["names"].split(";"))
-            foods[row["dish_id"]].append(
-                WeighedFood(row["set"], row["food"], float(row["grams"]), names)
-            )
-    return foods
 
 
 def kept_share(result: PipelineResult, quantile: float) -> float | None:
@@ -79,7 +57,7 @@ def main() -> None:
 
     config = PipelineConfig.from_yaml(args.config)
     quantiles = [float(value) for value in args.quantiles.split(",")]
-    foods = read_foods(args.captures / "foods.csv")
+    foods = load_weighed_foods(args.captures)
     segmenter = Sam3Segmenter(
         config.segmenter.model, args.device, config.segmenter.threshold, config.segmenter.split
     )

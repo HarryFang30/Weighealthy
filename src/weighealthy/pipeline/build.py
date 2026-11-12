@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from weighealthy.estimation.food_table import FoodTable
@@ -41,6 +41,7 @@ def build_pipeline(
     cache_dir: Path | None = None,
     food_names: Sequence[str] | None = None,
     recognize: bool = True,
+    densities: Mapping[str, float] | None = None,
 ) -> Pipeline:
     """Load the configured models.
 
@@ -48,6 +49,9 @@ def build_pipeline(
     off it loads no recognizer either, and each Dish's foods are named through
     Pipeline.with_foods. In both cases the vision-language model loads only if the configuration
     asks for a Direct Estimate.
+
+    Given densities, such as those fitted on a setup's own foods, the entries they name take
+    them instead of the configured ones.
     """
     from weighealthy.recognition.qwen import QwenChat, QwenDirectEstimator, QwenRecognizer
     from weighealthy.reconstruction import build_reconstructor
@@ -72,6 +76,7 @@ def build_pipeline(
     )
     if config.reconstructor.known_focal_length:
         reconstructor = KnownFocalLength(reconstructor)
+    table = FoodTable.load(config.estimation.densities)
     return Pipeline(
         recognizer=recognizer,
         segmenter=Sam3Segmenter(
@@ -79,7 +84,7 @@ def build_pipeline(
         ),
         reconstructor=reconstructor,
         anchor=build_anchor(config.scale),
-        table=FoodTable.load(config.estimation.densities),
+        table=table.with_densities(densities) if densities else table,
         cell_size_m=config.estimation.cell_size_m,
         confidence_quantile=config.estimation.confidence_quantile,
         find_card=config.scale.anchor == "card",

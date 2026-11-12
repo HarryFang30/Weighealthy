@@ -1,7 +1,9 @@
+import json
+
 import pytest
 
 from weighealthy.domain import FoodLabel
-from weighealthy.estimation.food_table import UNKNOWN, FoodTable
+from weighealthy.estimation.food_table import UNKNOWN, FoodTable, read_densities
 from weighealthy.estimation.nutrition import estimate_dish
 
 
@@ -30,6 +32,13 @@ def test_with_densities_overrides_only_given_entries():
     table = FoodTable.load().with_densities({"rice": 0.5})
     assert table.record("rice").density_g_per_ml == 0.5
     assert table.record("olive oil").density_g_per_ml == pytest.approx(0.92)
+
+
+def test_fitted_densities_are_read_from_the_file_a_fit_wrote(tmp_path):
+    path = tmp_path / "densities.json"
+    path.write_text(json.dumps({"densities": {"rice": 0.5, "tofu": 1}, "servings": {}}))
+
+    assert read_densities(path) == {"rice": 0.5, "tofu": 1.0}
 
 
 def test_sensor_densities_replace_literature_where_the_sensor_measured_them():

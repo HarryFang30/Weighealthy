@@ -1,7 +1,12 @@
 import pytest
 from PIL import ExifTags, Image
 
-from weighealthy.data.captures import load_capture, load_capture_labels
+from weighealthy.data.captures import (
+    WeighedFood,
+    load_capture,
+    load_capture_labels,
+    load_weighed_foods,
+)
 from weighealthy.domain import ViewKind
 
 
@@ -47,3 +52,27 @@ def test_load_capture_reads_the_focal_length_from_exif(tmp_path):
     # 26 mm across the full frame's 43.27 mm diagonal, here 500 pixels.
     top = load_capture(dish_dir).views[0]
     assert top.focal_length_px == pytest.approx(26 * 500 / 43.267, rel=1e-4)
+
+
+def test_weighed_foods_are_read_with_the_names_they_are_given_under(tmp_path):
+    (tmp_path / "foods.csv").write_text(
+        "dish_id,set,food,grams,names\n"
+        "fruit,calibration,melon,165.0,Cantaloupe; honeydew melon\n"
+        "lunch,test,green_beans,41.7,\n"
+        "lunch,test,rice,51.1,rice\n"
+    )
+
+    foods = load_weighed_foods(tmp_path)
+
+    assert foods["fruit"] == [
+        WeighedFood("melon", 165.0, ("cantaloupe", "honeydew melon"), "calibration")
+    ]
+    assert [food.names for food in foods["lunch"]] == [("green beans",), ("rice",)]
+
+
+def test_weighed_foods_need_only_the_dish_the_food_and_its_grams(tmp_path):
+    (tmp_path / "foods.csv").write_text("dish_id,food,grams\nlunch,french_fries,75.3\n")
+
+    assert load_weighed_foods(tmp_path) == {
+        "lunch": [WeighedFood("french_fries", 75.3, ("french fries",))]
+    }

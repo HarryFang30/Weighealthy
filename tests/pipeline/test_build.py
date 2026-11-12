@@ -63,6 +63,14 @@ def test_given_foods_replace_recognition_and_the_vision_language_model(loaded):
     assert food.mass_g == pytest.approx(food.volume_ml * sensor_density)
 
 
+def test_fitted_densities_replace_the_configured_ones_for_the_entries_they_name(loaded):
+    config = PipelineConfig(name="fitted", scale=RIG)
+    result = build_pipeline(config, "cpu", food_names=["rice"], densities={"rice": 0.42}).run(DISH)
+
+    food = result.estimate.foods[0]
+    assert food.mass_g == pytest.approx(food.volume_ml * 0.42)
+
+
 def test_a_direct_estimate_still_loads_the_vision_language_model(loaded):
     config = PipelineConfig(name="fused", direct=DirectConfig(), scale=RIG)
     build_pipeline(config, "cpu", food_names=["rice"])

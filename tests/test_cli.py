@@ -155,8 +155,8 @@ def test_estimate_takes_given_foods_and_lists_each_food(tmp_path, monkeypatch):
                 meters_per_unit=1.0,
             )
 
-    def build(config, device, cache_dir=None, food_names=None):
-        seen["food_names"] = food_names
+    def build(config, device, cache_dir=None, food_names=None, densities=None):
+        seen.update(food_names=food_names, densities=densities)
         return Given()
 
     monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", build)
@@ -164,6 +164,8 @@ def test_estimate_takes_given_foods_and_lists_each_food(tmp_path, monkeypatch):
     capture.mkdir()
     Image.new("RGB", (40, 40)).save(capture / "top.jpg")
     foods = ["white rice", "century egg", "scallions"]
+    fitted = tmp_path / "densities.json"
+    fitted.write_text(json.dumps({"densities": {"rice": 0.47}, "servings": {}, "unused": []}))
 
     result = runner.invoke(
         app,
@@ -176,11 +178,14 @@ def test_estimate_takes_given_foods_and_lists_each_food(tmp_path, monkeypatch):
             "--output",
             str(tmp_path / "out"),
             *(arg for food in foods for arg in ("--food", food)),
+            "--densities",
+            str(fitted),
         ],
     )
 
     assert result.exit_code == 0, result.output
     assert seen["food_names"] == foods
+    assert seen["densities"] == {"rice": 0.47}
     assert "180 g, 240 kcal" in result.output
     assert "white rice -> rice: 300 ml x 0.50 g/ml = 150 g" in result.output
     assert "No volume measured for: scallions" in result.output
@@ -215,8 +220,8 @@ def test_calibrate_reports_a_run_with_no_successes(tmp_path):
 def test_serve_keeps_one_pipeline_behind_the_web_page(tmp_path, monkeypatch):
     seen = {}
 
-    def build(config, device, cache_dir=None, food_names=None, recognize=True):
-        seen["recognize"] = recognize
+    def build(config, device, cache_dir=None, food_names=None, recognize=True, densities=None):
+        seen.update(recognize=recognize, densities=densities)
         return object()
 
     def run(web_app, host, port):
@@ -230,8 +235,114 @@ def test_serve_keeps_one_pipeline_behind_the_web_page(tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert seen["recognize"] is False
+    assert seen["densities"] is None
     assert (seen["host"], seen["port"]) == ("127.0.0.1", 8123)
     assert TestClient(seen["app"]).get("/info").json()["recognizes"] is False
+
+    fitted = tmp_path / "densities.json"
+    fitted.write_text(json.dumps({"densities": {"french fries": 0.47}}))
+    assert runner.invoke(app, [*args, "--densities", str(fitted)]).exit_code == 0
+    assert seen["densities"] == {"french fries": 0.47}
+
+
+def test_fit_densities_weighs_each_food_against_its_measured_volume(tmp_path, monkeypatch):
+    volumes = {
+        "fries_1": {"french fries": 150.0},
+        "fries_2": {"french fries": 200.0},
+        "burger": {"bun": 300.0, "beef": 5.0},
+    }
+    named = {}
+
+    class Named:
+        def __init__(self, names):
+            self.names = list(names)
+
+        def run(self, dish):
+            named[dish.id] = self.names
+            if dish.id == "no_card":
+                raise ScaleError("No View shows a card with the expected shape.")
+            foods = tuple(
+                FoodEstimate(FoodLabel(name, name), volumes[dish.id][name], 1.0, 0.0, 0.0, 0.0, 0.0)
+                for name in self.names
+            )
+            return PipelineResult(DishEstimate(dish.id, foods), (), {}, None, 1.0)
+
+    class Loaded:
+        def with_foods(self, names):
+            return Named(names)
+
+    seen = {}
+
+    def build(config, device, cache_dir=None, food_names=None, recognize=True):
+        seen.update(cache_dir=cache_dir, recognize=recognize)
+        return Loaded()
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", build)
+    captures = tmp_path / "captures"
+    for dish_id in (*volumes, "no_card"):
+        (captures / dish_id).mkdir(parents=True)
+        Image.new("RGB", (8, 8)).save(captures / dish_id / "top.jpg")
+    (captures / "foods.csv").write_text(
+        "dish_id,food,grams\n"
+        "fries_1,french_fries,75.0\n"
+        "fries_2,french_fries,90.0\n"
+        "burger,bun,45.0\n"
+        "burger,beef,51.0\n"
+        "no_card,rice,50.0\n"
+    )
+    output = tmp_path / "fit" / "densities.json"
+
+    result = runner.invoke(
+        app,
+        [
+            "fit-densities",
+            "--config",
+            str(CONFIGS / "capture_mcard.yaml"),
+            "--captures",
+            str(captures),
+            "--output",
+            str(output),
+            "--cache-dir",
+            str(tmp_path / "cache"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (seen["cache_dir"], seen["recognize"]) == (tmp_path / "cache", False)
+    assert named["burger"] == ["bun", "beef"]
+    written = json.loads(output.read_text())
+    # 75 g on 150 ml and 90 g on 200 ml: the median of 0.50 and 0.45.
+    assert written["densities"] == {"bun": 0.15, "french fries": 0.475}
+    assert [row["food"] for row in written["unused"]] == ["beef"]
+    assert "Could not measure no_card: No View shows a card" in result.output
+    assert "Not used: beef on burger: 10.20 g/ml is outside" in result.output
+    assert "Mass error on 3 Dishes" in result.output
+
+
+def test_fit_densities_stops_when_no_food_gives_a_density(tmp_path, monkeypatch):
+    class Unmeasured:
+        def with_foods(self, names):
+            return self
+
+        def run(self, dish):
+            return PipelineResult(DishEstimate(dish.id, ()), (), {}, None, 1.0)
+
+    monkeypatch.setattr(
+        "weighealthy.pipeline.build.build_pipeline", lambda *args, **kwargs: Unmeasured()
+    )
+    (tmp_path / "lunch").mkdir()
+    Image.new("RGB", (8, 8)).save(tmp_path / "lunch" / "top.jpg")
+    (tmp_path / "foods.csv").write_text("dish_id,food,grams\nlunch,rice,50.0\n")
+    output = tmp_path / "densities.json"
+    config = str(CONFIGS / "capture_mcard.yaml")
+
+    result = runner.invoke(
+        app, ["fit-densities", "--config", config, "--captures", str(tmp_path), "--output", output]
+    )
+
+    assert result.exit_code == 1
+    assert "No weighed food gave a density." in result.output
+    assert not output.exists()
 
 
 def test_calibrate_fuses_direct_estimates_unless_told_not_to(tmp_path):

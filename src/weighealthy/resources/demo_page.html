@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weighealthy</title>
+<style>
+  :root {
+    --page: #f4f6f8; --card: #ffffff; --ink: #14202b; --muted: #5d6f7e; --line: #d9e0e6;
+    --accent: #1f8a5b; --accent-ink: #ffffff; --warn: #9a5b00; --warn-bg: #fff4dc;
+    --bad: #a3261f; --bad-bg: #fde8e6; --chip: #e6f3ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #10181f; --card: #18232d; --ink: #e9eef2; --muted: #9fb0bd; --line: #2b3a47;
+      --accent: #37b37e; --accent-ink: #08130d; --warn: #ffcf7a; --warn-bg: #3a2c10;
+      --bad: #ff9c94; --bad-bg: #3d1a17; --chip: #1e3a2c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); margin: 4px 0 20px; }
+  section, form {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .field { margin-bottom: 18px; }
+  .field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 2px; }
+  .hint { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+  input[type=file], input[type=text] {
+    width: 100%; font: inherit; color: inherit; background: var(--page);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px;
+  }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; min-width: 0; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 16px;
+    cursor: pointer; background: var(--accent); color: var(--accent-ink);
+  }
+  button.quiet { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  button:disabled { opacity: 0.55; cursor: progress; }
+  #go { width: 100%; padding: 14px; font-size: 17px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .thumbs img { height: 76px; border-radius: 8px; border: 1px solid var(--line); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    background: var(--chip); border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 15px;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .chip button { background: none; color: var(--muted); padding: 0 6px; font-size: 18px; line-height: 1; }
+  .total { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .total strong { font-size: 52px; line-height: 1.1; letter-spacing: -0.02em; }
+  .total span { color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  th { color: var(--muted); font-weight: 600; font-size: 14px; }
+  td small { color: var(--muted); display: block; }
+  .note, .error { border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+  .note { background: var(--warn-bg); color: var(--warn); }
+  .error { background: var(--bad-bg); color: var(--bad); }
+  #overlay { width: 100%; border-radius: 10px; margin-top: 12px; display: block; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Weighealthy</h1>
+  <p class="lead">Weigh each food on a Dish from photos, with a card beside it for scale.</p>
+
+  <form id="form">
+    <div class="field">
+      <label for="top">Top-down photo</label>
+      <p class="hint">From directly above, with the whole Dish and the whole card in frame.</p>
+      <input id="top" type="file" accept="image/*" required>
+      <div class="thumbs" id="top-thumbs"></div>
+    </div>
+    <div class="field">
+      <label for="sides">Side photos</label>
+      <p class="hint">Four or more from around the Dish, each showing the card.</p>
+      <input id="sides" type="file" accept="image/*" multiple>
+      <div class="thumbs" id="side-thumbs"></div>
+    </div>
+    <div class="field">
+      <label for="food">Foods</label>
+      <p class="hint" id="food-hint">Name each food in English as it sits on the Dish.</p>
+      <div class="row">
+        <input id="food" type="text" list="vocabulary" autocomplete="off" placeholder="rice">
+        <button type="button" class="quiet" id="add">Add</button>
+      </div>
+      <datalist id="vocabulary"></datalist>
+      <div class="chips" id="chips"></div>
+    </div>
+    <button id="go" type="submit">Estimate</button>
+    <div class="error" id="error" hidden></div>
+  </form>
+
+  <section id="result" hidden>
+    <div class="total"><strong id="mass"></strong><span id="summary"></span></div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Food</th><th>Volume</th><th>Density</th><th>Mass</th><th>Energy</th></tr></thead>
+        <tbody id="foods"></tbody>
+      </table>
+    </div>
+    <div id="notes"></div>
+    <img id="overlay" alt="Each food outlined on the Top-down View">
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const names = [];
+
+function cell(row, text, small) {
+  const td = row.insertCell();
+  td.textContent = text;
+  if (small) {
+    const note = document.createElement("small");
+    note.textContent = small;
+    td.appendChild(note);
+  }
+}
+
+function showThumbs(input, target) {
+  target.replaceChildren(...[...input.files].map((file) => {
+    const image = document.createElement("img");
+    image.src = URL.createObjectURL(file);
+    image.alt = file.name;
+    return image;
+  }));
+}
+
+function drawChips() {
+  $("chips").replaceChildren(...names.map((name, index) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Remove " + name);
+    remove.onclick = () => { names.splice(index, 1); drawChips(); };
+    chip.appendChild(remove);
+    return chip;
+  }));
+}
+
+function addFood() {
+  for (const name of $("food").value.split(",")) {
+    const clean = name.trim().toLowerCase();
+    if (clean && !names.includes(clean)) names.push(clean);
+  }
+  $("food").value = "";
+  drawChips();
+}
+
+$("top").onchange = () => showThumbs($("top"), $("top-thumbs"));
+$("sides").onchange = () => showThumbs($("sides"), $("side-thumbs"));
+$("add").onclick = addFood;
+$("food").onkeydown = (event) => {
+  if (event.key === "Enter" || event.key === ",") { event.preventDefault(); addFood(); }
+};
+
+fetch("/info").then((response) => response.json()).then((info) => {
+  $("vocabulary").replaceChildren(...info.vocabulary.map((name) => {
+    const option = document.createElement("option");
+    option.value = name;
+    return option;
+  }));
+  $("food-hint").textContent = info.recognizes
+    ? "Name each food in English as it sits on the Dish, or leave this empty to have them recognized. Named foods are weighed more reliably."
+    : "Name each food in English as it sits on the Dish.";
+});
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  addFood();
+  const form = new FormData();
+  form.append("top", $("top").files[0]);
+  for (const file of $("sides").files) form.append("sides", file);
+  form.append("foods", names.join(","));
+
+  const started = Date.now();
+  $("error").hidden = true;
+  $("go").disabled = true;
+  const tick = setInterval(() => {
+    $("go").textContent = "Measuring… " + Math.round((Date.now() - started) / 1000) + " s";
+  }, 250);
+  try {
+    const response = await fetch("/estimate", { method: "POST", body: form });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail || "The Dish could not be estimated.");
+    $("mass").textContent = Math.round(body.mass_g) + " g";
+    $("summary").textContent =
+      Math.round(body.energy_kcal) + " kcal · measured in " + body.seconds.toFixed(1) + " s";
+    $("foods").replaceChildren();
+    for (const food of body.foods) {
+      const row = $("foods").insertRow();
+      cell(row, food.name, food.entry === food.name ? "" : "taken as " + food.entry);
+      cell(row, Math.round(food.volume_ml) + " ml");
+      cell(row, food.density_g_per_ml.toFixed(2) + " g/ml");
+      cell(row, Math.round(food.mass_g) + " g");
+      cell(row, Math.round(food.energy_kcal) + " kcal");
+    }
+    $("notes").replaceChildren(...body.notes.map((text) => {
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = text;
+      return note;
+    }));
+    $("overlay").src = body.breakdown;
+    $("result").hidden = false;
+    $("result").scrollIntoView({ behavior: "smooth" });
+  } catch (error) {
+    $("error").textContent = error.message;
+    $("error").hidden = false;
+  } finally {
+    clearInterval(tick);
+    $("go").disabled = false;
+    $("go").textContent = "Estimate";
+  }
+};
+</script>
+</body>
+</html>

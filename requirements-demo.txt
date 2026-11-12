@@ -1,0 +1,4 @@
+# The demo service (`weighealthy serve`), on top of requirements.txt.
+fastapi==0.162.5
+python-multipart==0.0.33
+uvicorn==0.54.0

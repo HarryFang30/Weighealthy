@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import typer
+from fastapi.testclient import TestClient
 from PIL import Image
 from typer.testing import CliRunner
 
@@ -209,6 +210,28 @@ def test_calibrate_reports_a_run_with_no_successes(tmp_path):
 
     assert result.exit_code == 1
     assert "successful" in result.output
+
+
+def test_serve_keeps_one_pipeline_behind_the_web_page(tmp_path, monkeypatch):
+    seen = {}
+
+    def build(config, device, cache_dir=None, food_names=None, recognize=True):
+        seen["recognize"] = recognize
+        return object()
+
+    def run(web_app, host, port):
+        seen.update(app=web_app, host=host, port=port)
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", build)
+    monkeypatch.setattr("uvicorn.run", run)
+    config = str(CONFIGS / "capture_mcard.yaml")
+    args = ["serve", "--config", config, "--output", str(tmp_path), "--port", "8123"]
+    result = runner.invoke(app, [*args, "--no-recognize"])
+
+    assert result.exit_code == 0, result.output
+    assert seen["recognize"] is False
+    assert (seen["host"], seen["port"]) == ("127.0.0.1", 8123)
+    assert TestClient(seen["app"]).get("/info").json()["recognizes"] is False
 
 
 def test_calibrate_fuses_direct_estimates_unless_told_not_to(tmp_path):

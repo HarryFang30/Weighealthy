@@ -70,14 +70,14 @@ def create_app(service: DemoService) -> FastAPI:
             ],
             "notes": list(found.notes),
             "seconds": found.seconds,
-            "breakdown": f"/captures/{found.capture_id}/breakdown.png",
+            "breakdown": f"/captures/{found.capture_id}/breakdown.jpg",
         }
 
-    @app.get("/captures/{capture_id}/breakdown.png")
+    @app.get("/captures/{capture_id}/breakdown.jpg")
     def breakdown(capture_id: str) -> FileResponse:
         path = service.breakdown(capture_id)
         if path is None:
             raise HTTPException(404, "No such capture.")
-        return FileResponse(path, media_type="image/png")
+        return FileResponse(path, media_type="image/jpeg")
 
     return app

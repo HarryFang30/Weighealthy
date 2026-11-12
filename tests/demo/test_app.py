@@ -10,7 +10,7 @@ from PIL import Image
 from fakes import FakeRecognizer, FakeReconstructor, FakeSegmenter, FixedAnchor
 from synthetic import HEIGHT, WIDTH, top_down_scene
 from weighealthy.demo.app import create_app
-from weighealthy.demo.service import DemoService
+from weighealthy.demo.service import OVERLAY_SIDE_PX, DemoService
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline import Pipeline, PipelineConfig
 from weighealthy.pipeline.config import ScaleConfig, ViewsConfig
@@ -65,7 +65,8 @@ def test_an_upload_returns_each_food_and_an_overlay(client, tmp_path):
     assert body["notes"] == []
 
     overlay = client.get(body["breakdown"])
-    assert overlay.headers["content-type"] == "image/png"
+    assert overlay.headers["content-type"] == "image/jpeg"
+    assert max(Image.open(io.BytesIO(overlay.content)).size) <= OVERLAY_SIDE_PX
     stored = json.loads((tmp_path / body["capture_id"] / "estimate.json").read_text())
     assert stored["mass_g"] == pytest.approx(body["mass_g"])
 
@@ -121,5 +122,5 @@ def test_too_many_side_photos_are_refused(client):
 
 
 def test_an_overlay_is_found_only_by_a_capture_id(client):
-    assert client.get("/captures/..%2F..%2Fsecret/breakdown.png").status_code == 404
-    assert client.get("/captures/20261111-120000-abcdef/breakdown.png").status_code == 404
+    assert client.get("/captures/..%2F..%2Fsecret/breakdown.jpg").status_code == 404
+    assert client.get("/captures/20261111-120000-abcdef/breakdown.jpg").status_code == 404

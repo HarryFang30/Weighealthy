@@ -12,16 +12,30 @@ from weighealthy.recognition.vocabulary import UNKNOWN
 from weighealthy.viz.overlay import render_breakdown
 
 BREAKDOWN_FILE = "breakdown.png"
+WEB_BREAKDOWN_FILE = "breakdown.jpg"
 ESTIMATE_FILE = "estimate.json"
+WEB_QUALITY = 88
 
 
-def save_report(dish: Dish, result: PipelineResult, output: Path) -> None:
-    """Write breakdown.png, each food outlined on the Top-down View, and estimate.json."""
+def save_report(
+    dish: Dish, result: PipelineResult, output: Path, web_side_px: int | None = None
+) -> Path:
+    """Write the overlay, each food outlined on the Top-down View, and estimate.json.
+
+    The overlay is breakdown.png at the photo's size. Given web_side_px it is breakdown.jpg, no
+    longer than that, which a web page loads many times faster. Returns the overlay's path.
+    """
     view = next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
     output.mkdir(parents=True, exist_ok=True)
-    render_breakdown(view.path, result.masks[view.id].foods, result.estimate).save(
-        output / BREAKDOWN_FILE
-    )
+    overlay = render_breakdown(view.path, result.masks[view.id].foods, result.estimate)
+    if web_side_px is None:
+        path = output / BREAKDOWN_FILE
+        overlay.save(path)
+    else:
+        path = output / WEB_BREAKDOWN_FILE
+        overlay = overlay.convert("RGB")
+        overlay.thumbnail((web_side_px, web_side_px))
+        overlay.save(path, quality=WEB_QUALITY)
     (output / ESTIMATE_FILE).write_text(
         json.dumps(
             {
@@ -32,6 +46,7 @@ def save_report(dish: Dish, result: PipelineResult, output: Path) -> None:
             indent=2,
         )
     )
+    return path
 
 
 def estimate_notes(result: PipelineResult) -> list[str]:

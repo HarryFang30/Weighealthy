@@ -12,7 +12,9 @@ from pathlib import Path
 from weighealthy.data.captures import load_capture
 from weighealthy.demo.capture import CAPTURE_ID_PATTERN, save_capture
 from weighealthy.pipeline import Pipeline, PipelineConfig, PipelineResult
-from weighealthy.viz.report import BREAKDOWN_FILE, estimate_notes, save_report
+from weighealthy.viz.report import WEB_BREAKDOWN_FILE, estimate_notes, save_report
+
+OVERLAY_SIDE_PX = 1600
 
 
 @dataclass(frozen=True)
@@ -51,7 +53,7 @@ class DemoService:
         pipeline = self._pipeline.with_foods(names) if names else self._pipeline
         with self._models:
             result = pipeline.run(dish)
-        save_report(dish, result, capture)
+        save_report(dish, result, capture, web_side_px=OVERLAY_SIDE_PX)
         return DemoEstimate(
             capture_id=capture.name,
             result=result,
@@ -63,5 +65,5 @@ class DemoService:
         """Return a capture's overlay, or None when the ID names no finished capture."""
         if not re.fullmatch(CAPTURE_ID_PATTERN, capture_id):
             return None
-        path = self._root / capture_id / BREAKDOWN_FILE
+        path = self._root / capture_id / WEB_BREAKDOWN_FILE
         return path if path.is_file() else None

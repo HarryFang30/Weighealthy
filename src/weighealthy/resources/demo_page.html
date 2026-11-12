@@ -195,8 +195,11 @@ $("form").onsubmit = async (event) => {
   }, 250);
   try {
     const response = await fetch("/estimate", { method: "POST", body: form });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.detail || "The Dish could not be estimated.");
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body) {
+      const detail = body && typeof body.detail === "string" ? body.detail : "";
+      throw new Error(detail || "The service answered " + response.status + ".");
+    }
     $("mass").textContent = Math.round(body.mass_g) + " g";
     $("summary").textContent =
       Math.round(body.energy_kcal) + " kcal · measured in " + body.seconds.toFixed(1) + " s";

@@ -6,6 +6,8 @@ with the measured totals.
 
 from __future__ import annotations
 
+import copy
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -30,6 +32,7 @@ from weighealthy.estimation.support import (
 from weighealthy.estimation.volume import integrate_food_volumes
 from weighealthy.pipeline.cache import NoCache, StageCache, stage_key
 from weighealthy.recognition.base import DirectEstimator, RecognitionError, Recognizer
+from weighealthy.recognition.given import GivenFoods
 from weighealthy.recognition.vocabulary import Vocabulary
 from weighealthy.reconstruction.base import Reconstructor
 from weighealthy.scale.base import ScaleAnchor
@@ -82,6 +85,14 @@ class Pipeline:
         self._segmenter_key = segmenter_key
         self._direct = direct
         self._direct_key = direct_key
+
+    def with_foods(self, names: Iterable[str]) -> Pipeline:
+        """Return a pipeline that takes these foods as named, on this one's loaded models."""
+        given = GivenFoods(names)
+        named = copy.copy(self)
+        named._recognizer = given
+        named._recognizer_key = given.cache_key
+        return named
 
     def estimate(self, dish: Dish) -> DishEstimate:
         return self.run(dish).estimate

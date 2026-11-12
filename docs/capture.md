@@ -49,6 +49,8 @@ captures/lunch/views/*.jpg
 weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch
 ```
 
+To estimate many Dishes without reloading the models, or from a phone's browser, run `weighealthy serve` instead; see the README.
+
 Open `out/lunch/breakdown.png` to check that each food is outlined and named correctly. If the command stops because it cannot measure the card, check that the card is flat, whole and away from glare.
 
 The command also prints each food's Food Volume, the density it took and its mass. A food shown as `name -> entry` was matched to that Vocabulary entry, whose density it took. If a food is misnamed, or you already know the foods, name them yourself:

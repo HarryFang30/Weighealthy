@@ -182,3 +182,22 @@ def test_capture_mcard_keeps_every_point():
     # A phone photo's table outscores its food, so a share of the View would drop the food.
     config = PipelineConfig.from_yaml("configs/capture_mcard.yaml")
     assert config.estimation.confidence_quantile == 0.0
+
+
+def test_with_foods_names_the_foods_on_the_same_models():
+    pipeline, recognizer, segmenter, _ = _pipeline()
+    result = pipeline.with_foods(["Rice "]).run(DISH)
+
+    assert [label.name for label in result.labels] == ["rice"]
+    assert recognizer.calls == 0
+    assert segmenter.calls == 1
+    pipeline.run(DISH)
+    assert recognizer.calls == 1
+
+
+def test_named_foods_do_not_take_recognized_names_from_the_cache(tmp_path):
+    pipeline, _, _, _ = _pipeline(cache=StageCache(tmp_path))
+    pipeline.run(DISH)
+    result = pipeline.with_foods(["rice", "egg"]).run(DISH)
+
+    assert [label.name for label in result.labels] == ["rice", "egg"]

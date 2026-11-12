@@ -112,14 +112,11 @@ def estimate(
     device: str = "cuda",
 ) -> None:
     """Estimate one self-captured Dish and render its breakdown."""
-    from dataclasses import asdict
-
     from weighealthy.data.captures import load_capture
-    from weighealthy.domain import DishError, ViewKind
+    from weighealthy.domain import DishError
     from weighealthy.pipeline import PipelineConfig
     from weighealthy.pipeline.build import build_pipeline
-    from weighealthy.recognition.vocabulary import UNKNOWN
-    from weighealthy.viz.overlay import render_breakdown
+    from weighealthy.viz.report import estimate_notes, save_report
 
     pipeline_config = PipelineConfig.from_yaml(config)
     pipeline_config.scale.fallback_metric |= fallback_metric
@@ -139,21 +136,7 @@ def estimate(
         typer.echo(f"Could not estimate {dish.id}: {error}", err=True)
         raise typer.Exit(1) from error
 
-    view = next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
-    output.mkdir(parents=True, exist_ok=True)
-    render_breakdown(view.path, result.masks[view.id].foods, result.estimate).save(
-        output / "breakdown.png"
-    )
-    (output / "estimate.json").write_text(
-        json.dumps(
-            {
-                "mass_g": result.estimate.mass_g,
-                "energy_kcal": result.estimate.energy_kcal,
-                "foods": [asdict(food) for food in result.estimate.foods],
-            },
-            indent=2,
-        )
-    )
+    save_report(dish, result, output)
     typer.echo(f"{result.estimate.mass_g:.0f} g, {result.estimate.energy_kcal:.0f} kcal")
     for item in result.estimate.foods:
         name, entry = item.label.name, item.label.vocabulary_entry
@@ -162,13 +145,42 @@ def estimate(
             f"  {name if entry == name else f'{name} -> {entry}'}: "
             f"{item.volume_ml:.0f} ml x {density:.2f} g/ml = {item.mass_g:.0f} g"
         )
-    measured = {item.label.name for item in result.estimate.foods}
-    if missing := [label.name for label in result.labels if label.name not in measured]:
-        typer.echo(f"No volume measured for: {', '.join(missing)}")
-    if unmatched := [
-        item.label.name for item in result.estimate.foods if item.label.vocabulary_entry == UNKNOWN
-    ]:
-        typer.echo(f"No Vocabulary entry, so a typical density, for: {', '.join(unmatched)}")
+    for note in estimate_notes(result):
+        typer.echo(note)
+
+
+@app.command("serve")
+def serve(
+    config: ConfigPath,
+    output: Annotated[Path, typer.Option(help="Directory for uploaded captures and results.")],
+    host: Annotated[
+        str, typer.Option(help="Address to listen on; 0.0.0.0 lets other machines connect.")
+    ] = "127.0.0.1",
+    port: int = 8000,
+    recognize: Annotated[
+        bool,
+        typer.Option(help="Load the vision-language model, to recognize foods left unnamed."),
+    ] = True,
+    fallback_metric: FallbackMetric = False,
+    device: str = "cuda",
+) -> None:
+    """Serve a web page that estimates uploaded photos of a Dish, keeping the models loaded."""
+    try:
+        import uvicorn
+
+        from weighealthy.demo.app import create_app
+    except ImportError as error:
+        typer.echo(f"The demo service needs requirements-demo.txt: {error}", err=True)
+        raise typer.Exit(2) from error
+    from weighealthy.demo.service import DemoService
+    from weighealthy.pipeline import PipelineConfig
+    from weighealthy.pipeline.build import build_pipeline
+
+    pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config.scale.fallback_metric |= fallback_metric
+    pipeline = build_pipeline(pipeline_config, device, recognize=recognize)
+    service = DemoService(pipeline, pipeline_config, output, recognizes=recognize)
+    uvicorn.run(create_app(service), host=host, port=port)
 
 
 @app.command("run")

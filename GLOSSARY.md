@@ -22,6 +22,10 @@ _Avoid_: Category, class, instance, component
 A component listed in the Nutrition5k ground truth with its measured grams, which may be invisible, such as salt or oil.
 _Avoid_: Food (for ground-truth entries)
 
+**Serving**:
+One portion of a food, weighed on its own. It can sit on several Dishes when it is photographed again with other food beside it.
+_Avoid_: Portion, sample
+
 ### Reference data
 
 **Food Table**:

@@ -928,6 +928,7 @@ $("field").onclick = (event) => {
 // ---- Weighing --------------------------------------------------------------------------------
 
 let busy = false;
+let runs = 0;
 let request = null;
 let ticker = 0;
 let sentNames = [];
@@ -1047,11 +1048,12 @@ async function weigh() {
   }
   hideError();
   setBusy(true);
+  const run = (runs += 1);
   $("stage").textContent = "Getting the photos ready…";
   $("progress").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   const used = [top, ...(info.sidePhotos ? sides : [])];
   await Promise.all(used.map((photo) => photo.ready));
-  if (!busy) return;
+  if (!busy || run !== runs) return;
   if (used.some((photo) => photo.bad)) {
     setBusy(false);
     return;

@@ -117,6 +117,25 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const names = [];
+let shrinkTo = null;
+
+// A phone's photo is several megabytes and the service measures at a smaller size anyway, so the
+// page sends it at that size. The browser turns the photo upright as it draws it.
+async function shrunk(file) {
+  if (!shrinkTo) return file;
+  try {
+    const photo = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, shrinkTo / Math.max(photo.width, photo.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(photo.width * scale);
+    canvas.height = Math.round(photo.height * scale);
+    canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    return blob || file;
+  } catch {
+    return file;
+  }
+}
 
 function cell(row, text, small) {
   const td = row.insertCell();
@@ -174,6 +193,7 @@ fetch("/info").then((response) => response.json()).then((info) => {
     option.value = name;
     return option;
   }));
+  shrinkTo = info.shrink_to_px;
   $("food-hint").textContent = info.recognizes
     ? "Name each food in English as it sits on the Dish, or leave this empty to have them recognized. Named foods are weighed more reliably."
     : "Name each food in English as it sits on the Dish.";
@@ -182,11 +202,6 @@ fetch("/info").then((response) => response.json()).then((info) => {
 $("form").onsubmit = async (event) => {
   event.preventDefault();
   addFood();
-  const form = new FormData();
-  form.append("top", $("top").files[0]);
-  for (const file of $("sides").files) form.append("sides", file);
-  form.append("foods", names.join(","));
-
   const started = Date.now();
   $("error").hidden = true;
   $("go").disabled = true;
@@ -194,6 +209,10 @@ $("form").onsubmit = async (event) => {
     $("go").textContent = "Measuring… " + Math.round((Date.now() - started) / 1000) + " s";
   }, 250);
   try {
+    const form = new FormData();
+    form.append("top", await shrunk($("top").files[0]), "top.jpg");
+    for (const file of $("sides").files) form.append("sides", await shrunk(file), file.name);
+    form.append("foods", names.join(","));
     const response = await fetch("/estimate", { method: "POST", body: form });
     const body = await response.json().catch(() => null);
     if (!response.ok || !body) {

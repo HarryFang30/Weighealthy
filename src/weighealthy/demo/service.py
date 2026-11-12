@@ -35,6 +35,8 @@ class DemoService:
         self._views = config.views
         self._root = Path(root)
         self.recognizes = recognizes
+        # A photo's EXIF focal length is only read when the Reconstruction is stretched to it.
+        self.reads_focal_length = config.reconstructor.known_focal_length
         # The models hold one Dish at a time, whatever the web server runs at once.
         self._models = threading.Lock()
 

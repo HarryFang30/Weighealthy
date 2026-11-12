@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 
+from weighealthy.demo.capture import MAX_SIDE_PX
 from weighealthy.demo.service import DemoService
 from weighealthy.domain import DishError
 from weighealthy.estimation.food_table import FoodTable
@@ -34,7 +35,12 @@ def create_app(service: DemoService) -> FastAPI:
 
     @app.get("/info")
     def info() -> dict:
-        return {"recognizes": service.recognizes, "vocabulary": vocabulary}
+        return {
+            "recognizes": service.recognizes,
+            "vocabulary": vocabulary,
+            # The page may shrink photos before sending them, unless their EXIF is needed.
+            "shrink_to_px": None if service.reads_focal_length else MAX_SIDE_PX,
+        }
 
     @app.post("/estimate")
     def estimate(

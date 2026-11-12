@@ -10,6 +10,7 @@ from PIL import Image
 from fakes import FakeRecognizer, FakeReconstructor, FakeSegmenter, FixedAnchor
 from synthetic import HEIGHT, WIDTH, top_down_scene
 from weighealthy.demo.app import create_app
+from weighealthy.demo.capture import MAX_SIDE_PX
 from weighealthy.demo.service import OVERLAY_SIDE_PX, DemoService
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.pipeline import Pipeline, PipelineConfig
@@ -50,6 +51,14 @@ def test_the_page_and_what_it_needs_are_served(client):
     info = client.get("/info").json()
     assert info["recognizes"] is True
     assert "rice" in info["vocabulary"] and "unknown" not in info["vocabulary"]
+    assert info["shrink_to_px"] == MAX_SIDE_PX
+
+
+def test_photos_are_sent_whole_when_their_focal_length_is_read(tmp_path):
+    service, _ = _service(tmp_path)
+    service.reads_focal_length = True
+
+    assert TestClient(create_app(service)).get("/info").json()["shrink_to_px"] is None
 
 
 def test_an_upload_returns_each_food_and_an_overlay(client, tmp_path):

@@ -228,7 +228,13 @@ pip install -r requirements-demo.txt
 weighealthy serve --config configs/capture_mcard.yaml --output runs/demo
 ```
 
-Open `http://127.0.0.1:8000`, choose the Top-down photo and the Side photos, name the foods and press Estimate. The page shows the Dish's mass, each food's Food Volume, density and mass, and the overlay. Each upload is kept under `runs/demo/` as a capture folder with its `estimate.json` and `breakdown.jpg`. Photos are saved upright and no longer than 2048 px, the size the first real captures were measured at, and the page shrinks them to that before sending.
+Open `http://127.0.0.1:8000` on a laptop or a phone. The page works in two steps and then shows the result:
+
+- **Add the photos.** Choose the photo from above and the side photos, or drop all of them on the page at once: the first by name becomes the photo from above, and any side photo can be made the one from above. A photo the browser cannot read, such as a HEIC file outside Safari, is marked before anything is sent.
+- **Name the foods.** Type each food and pick it from the Vocabulary's suggestions, or leave the field empty to have the foods recognized. A name outside the Vocabulary is marked, since it takes a similar food's density. The names of earlier Dishes are offered again.
+- **The result.** The Dish's mass, then each food with its Food Volume, density and mass, numbered and coloured like its marker on the overlay. From there, change the foods and weigh the same photos again, or start another Dish. If the Dish could not be measured, the page says what to change in the photos.
+
+Each upload is kept under `runs/demo/` as a capture folder with its `estimate.json` and `breakdown.jpg`. Photos are saved upright and no longer than 2048 px, the size the first real captures were measured at, and the page shrinks them to that as they are chosen.
 
 On those captures and one RTX 4090, a Dish takes about 5 s with its foods named and 8 to 9 s when Qwen3.5-4B recognizes them; the first Dish after starting takes longer. The models load in about 25 s and hold 23 GB of GPU memory. `--no-recognize` leaves out the vision-language model, which brings that to 10 GB, and every Dish's foods must then be named.
 

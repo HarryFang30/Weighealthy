@@ -219,6 +219,33 @@ weighealthy run --config configs/capture_mcard.yaml --captures captures --output
 weighealthy evaluate --run-dir runs/captures --captures captures
 ```
 
+### Run the demo service
+
+`weighealthy estimate` loads the models on every run. `weighealthy serve` loads them once and estimates each upload on them, behind a web page:
+
+```bash
+pip install -r requirements-demo.txt
+weighealthy serve --config configs/capture_mcard.yaml --output runs/demo
+```
+
+Open `http://127.0.0.1:8000`, choose the Top-down photo and the Side photos, name the foods and press Estimate. The page shows the Dish's mass, each food's Food Volume, density and mass, and the overlay. Each upload is kept under `runs/demo/` as a capture folder with its `estimate.json` and `breakdown.jpg`. Photos are saved upright and no longer than 2048 px, the size the first real captures were measured at, and the page shrinks them to that before sending.
+
+On those captures and one RTX 4090, a Dish takes about 5 s with its foods named and 8 to 9 s when Qwen3.5-4B recognizes them; the first Dish after starting takes longer. The models load in about 25 s and hold 23 GB of GPU memory. `--no-recognize` leaves out the vision-language model, which brings that to 10 GB, and every Dish's foods must then be named.
+
+The service listens on its own machine only, and nothing asks who is uploading. To use a GPU machine from a laptop, forward a port over SSH instead of opening the service to a network:
+
+```bash
+ssh -L 8000:127.0.0.1:8000 gpu-host
+```
+
+A program can send the photos itself and read the same answer as JSON:
+
+```bash
+curl -F top=@captures/lunch/top.jpg -F sides=@captures/lunch/views/01.jpg \
+    -F sides=@captures/lunch/views/02.jpg -F "foods=white rice, scrambled eggs" \
+    http://127.0.0.1:8000/estimate
+```
+
 ### Reproduce the Nutrition5k experiments
 
 Each step uses only the data it names, and the test split runs only after every choice is made.
@@ -315,8 +342,9 @@ Each module sits behind a small interface, so models can be swapped through conf
 | [`experiments/`](src/weighealthy/experiments) | Splits, resumable runs, calibration and fusion, reconstruction benchmark, recognition scores |
 | [`evaluation/`](src/weighealthy/evaluation) | Metrics, per-food scores, paired comparison, result tables |
 | [`baselines/`](src/weighealthy/baselines) | Hand-run baseline kit and direct vision-language baseline |
-| [`viz/`](src/weighealthy/viz) | Teaser-style overlay and result panel |
-| [`resources/`](src/weighealthy/resources) | Packaged Food Table data |
+| [`viz/`](src/weighealthy/viz) | Teaser-style overlay and result panel; the report a person reads |
+| [`demo/`](src/weighealthy/demo) | The demo service: uploads stored as captures, one loaded pipeline, the web page's requests |
+| [`resources/`](src/weighealthy/resources) | Packaged Food Table data and the demo service's page |
 | [`cli.py`](src/weighealthy/cli.py) | The `weighealthy` command |
 
 ## Nutrition5k details the data module handles

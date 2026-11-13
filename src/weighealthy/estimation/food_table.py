@@ -27,7 +27,8 @@ from typing import Literal
 
 import yaml
 
-UNKNOWN = "unknown"
+from weighealthy.domain import UNKNOWN
+
 DensitySource = Literal["literature", "sensor"]
 
 
@@ -40,6 +41,16 @@ class FoodRecord:
     fat_g_per_g: float
     carb_g_per_g: float
     protein_g_per_g: float
+
+    def amounts(self, mass_g: float) -> dict[str, float]:
+        """The totals of this many grams of the food, keyed as domain.TOTAL_FIELDS."""
+        return {
+            "mass_g": mass_g,
+            "energy_kcal": mass_g * self.energy_kcal_per_g,
+            "fat_g": mass_g * self.fat_g_per_g,
+            "carb_g": mass_g * self.carb_g_per_g,
+            "protein_g": mass_g * self.protein_g_per_g,
+        }
 
 
 class FoodTable:

@@ -7,7 +7,7 @@ from weighealthy.data.captures import (
     load_capture_labels,
     load_weighed_foods,
 )
-from weighealthy.domain import ViewKind
+from weighealthy.domain import ViewKind, ViewSetSpec
 
 
 def test_load_capture_finds_top_and_side_views(tmp_path):
@@ -33,7 +33,11 @@ def test_load_capture_can_select_only_the_top_view(tmp_path):
     (dish_dir / "views").mkdir(parents=True)
     (dish_dir / "top.jpg").touch()
     (dish_dir / "views" / "a.jpg").touch()
-    assert [view.id for view in load_capture(dish_dir, include_side=False).views] == ["top"]
+    top_only = ViewSetSpec(top_down=True, side_count=0)
+    assert [view.id for view in load_capture(dish_dir, top_only).views] == ["top"]
+    # A capture keeps every Side View it holds, whatever count the spec names.
+    sides_only = ViewSetSpec(top_down=False, side_count=8)
+    assert [view.id for view in load_capture(dish_dir, sides_only).views] == ["a"]
 
 
 def test_capture_labels_allow_missing_energy(tmp_path):

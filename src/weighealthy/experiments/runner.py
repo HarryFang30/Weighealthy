@@ -15,11 +15,10 @@ from pathlib import Path
 import pandas as pd
 from tqdm import tqdm
 
-from weighealthy.domain import Dish, DishEstimate
+from weighealthy.domain import TOTAL_FIELDS, Dish, DishEstimate
 from weighealthy.pipeline.pipeline import DishEstimator
 
 PREDICTIONS_GLOB = "predictions*.jsonl"
-TOTAL_FIELDS = ("mass_g", "energy_kcal", "fat_g", "carb_g", "protein_g")
 
 
 def shard(dish_ids: Sequence[str], index: int, count: int) -> list[str]:

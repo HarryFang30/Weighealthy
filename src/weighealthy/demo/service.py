@@ -32,10 +32,10 @@ class DemoService:
         self, pipeline: Pipeline, config: PipelineConfig, root: Path, recognizes: bool = True
     ) -> None:
         self._pipeline = pipeline
-        self._views = config.views
+        self._views = config.views.spec()
         self._root = Path(root)
         self.recognizes = recognizes
-        self.takes_side_photos = config.views.side_count != 0
+        self.takes_side_photos = self._views.side_count != 0
         # A photo's EXIF focal length is only read when the Reconstruction is stretched to it.
         self.reads_focal_length = config.reconstructor.known_focal_length
         # The models hold one Dish at a time, whatever the web server runs at once.
@@ -47,11 +47,7 @@ class DemoService:
         """Store the photos as a capture and estimate it, naming the foods if any are given."""
         started = time.perf_counter()
         capture = save_capture(self._root, top, sides)
-        dish = load_capture(
-            capture,
-            include_top_down=self._views.top_down,
-            include_side=self._views.side_count != 0,
-        )
+        dish = load_capture(capture, self._views)
         names = [name for name in food_names if name.strip()]
         pipeline = self._pipeline.with_foods(names) if names else self._pipeline
         with self._models:

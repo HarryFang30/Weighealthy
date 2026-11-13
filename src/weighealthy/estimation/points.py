@@ -15,7 +15,7 @@ import numpy as np
 from scipy import ndimage
 
 from weighealthy.domain import Reconstruction, ViewMasks
-from weighealthy.reconstruction.geometry import resample_to_view
+from weighealthy.reconstruction.geometry import reliable_pixels, resample_to_view
 
 CONFIDENCE_QUANTILE = 0.25
 BOUNDARY_PIXELS = 2
@@ -45,10 +45,7 @@ def collect_points(
         if measured_views is not None and view.view_id not in measured_views:
             continue
         view_masks = masks[view.view_id]
-        # Zero confidence marks a pixel with no reading, as from a depth sensor.
-        reliable = (view.confidence >= np.quantile(view.confidence, confidence_quantile)) & (
-            view.confidence > 0
-        )
+        reliable = reliable_pixels(view, confidence_quantile)
         any_food = np.zeros(view.depth.shape, dtype=bool)
         for name, mask in view_masks.foods.items():
             food = resample_to_view(mask, view)

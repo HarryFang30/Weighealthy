@@ -12,7 +12,11 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+from weighealthy.domain import ViewSetSpec
 from weighealthy.estimation.food_table import DensitySource
+from weighealthy.estimation.points import CONFIDENCE_QUANTILE
+from weighealthy.estimation.volume import CELL_SIZE_M
+from weighealthy.segmentation.base import SplitRule
 
 
 class _Section(BaseModel):
@@ -22,6 +26,9 @@ class _Section(BaseModel):
 class ViewsConfig(_Section):
     top_down: bool = True
     side_count: int = 0
+
+    def spec(self) -> ViewSetSpec:
+        return ViewSetSpec(self.top_down, self.side_count)
 
 
 class RecognizerConfig(_Section):
@@ -39,7 +46,7 @@ class SegmenterConfig(_Section):
     model: str = "facebook/sam3"
     threshold: float = 0.5
     # "softnorm" splits the food region by each name's scaled evidence; see docs/adr/0014.
-    split: Literal["text", "softnorm"] = "text"
+    split: SplitRule = "text"
 
     def cache_key(self) -> str:
         """The stage-cache key; the default split leaves keys from before the option unchanged."""
@@ -62,8 +69,8 @@ class ScaleConfig(_Section):
 
 
 class EstimationConfig(_Section):
-    cell_size_m: float = 0.002
-    confidence_quantile: float = 0.25
+    cell_size_m: float = CELL_SIZE_M
+    confidence_quantile: float = CONFIDENCE_QUANTILE
     # Literature Density, or Effective Density fitted on the depth sensor's Food Volumes, which a
     # setup measuring true volume can use as it is; see weighealthy.estimation.food_table.
     densities: DensitySource = "literature"

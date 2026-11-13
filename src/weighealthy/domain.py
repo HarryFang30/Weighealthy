@@ -8,6 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
+# The Vocabulary entry of a food name that matches none; it takes typical values.
+UNKNOWN = "unknown"
+# The totals that an Estimate and a label both state, in the order results are written.
+TOTAL_FIELDS = ("mass_g", "energy_kcal", "fat_g", "carb_g", "protein_g")
+
 
 class DishError(Exception):
     """A Dish could not be estimated, for a reason worth reporting rather than a bug."""
@@ -27,6 +32,14 @@ class View:
     kind: ViewKind
     # In pixels of the stored image, when the camera's calibration or the photo's EXIF states it.
     focal_length_px: float | None = None
+
+
+@dataclass(frozen=True)
+class ViewSetSpec:
+    """Which Views of a Dish to process."""
+
+    top_down: bool
+    side_count: int
 
 
 @dataclass(frozen=True)

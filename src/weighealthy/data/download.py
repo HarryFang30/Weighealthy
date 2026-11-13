@@ -15,6 +15,8 @@ from pathlib import Path
 
 from tqdm import tqdm
 
+from weighealthy.data.nutrition5k import CAMERAS, DEPTH_FILENAME
+
 BUCKET = "nutrition5k_dataset"
 PREFIX = "nutrition5k_dataset/"
 LIST_URL = f"https://storage.googleapis.com/storage/v1/b/{BUCKET}/o"
@@ -74,10 +76,11 @@ def complete_dishes(files: Iterable[RemoteFile]) -> list[str]:
     for item in files:
         if item.name.startswith(SIDE_PREFIX):
             videos[item.dish_id] += 1
-        elif item.name.endswith("/depth_raw.png"):
+        elif item.name.endswith(f"/{DEPTH_FILENAME}"):
             top_down.add(item.dish_id)
+    all_videos = len(CAMERAS)
     return sorted(
-        dish_id for dish_id, count in videos.items() if count == 4 and dish_id in top_down
+        dish_id for dish_id, count in videos.items() if count == all_videos and dish_id in top_down
     )
 
 

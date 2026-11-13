@@ -12,12 +12,9 @@ from pathlib import Path
 
 import numpy as np
 
-from weighealthy.data.nutrition5k import SENSOR_FOCAL_PX, load_sensor_depth
+from weighealthy.data.nutrition5k import DEPTH_FILENAME, SENSOR_FOCAL_PX, load_sensor_depth
 from weighealthy.domain import DishError, ReconstructedView, Reconstruction, View, ViewKind
 from weighealthy.reconstruction.geometry import unproject_depth
-
-# Nutrition5k stores the depth image next to the Top-down View's color image.
-DEPTH_FILENAME = "depth_raw.png"
 
 
 class SensorDepthReconstructor:

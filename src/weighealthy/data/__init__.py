@@ -1,1 +1,1 @@
-"""Datasets: Nutrition5k and self-captured Dishes."""
+"""Datasets: Nutrition5k, OmniFood8K and self-captured Dishes."""

@@ -195,6 +195,31 @@ def test_with_foods_names_the_foods_on_the_same_models():
     assert recognizer.calls == 1
 
 
+def test_with_confidence_quantile_keeps_other_points_on_the_same_models():
+    reconstruction, masks, true_volume = top_down_scene(units_per_meter=2.0)
+    view = reconstruction.views[0]
+    # The table outscores the food, as in a phone photo.
+    confidence = np.where(masks["top"].foods["rice"], 0.5, 1.0)
+    scene = Reconstruction((replace(view, confidence=confidence),), reconstruction.is_metric)
+    segmenter = FakeSegmenter(masks)
+    pipeline = Pipeline(
+        recognizer=FakeRecognizer(["rice"]),
+        segmenter=segmenter,
+        reconstructor=FakeReconstructor(scene),
+        anchor=FixedAnchor(0.5),
+        table=FoodTable.load(),
+        confidence_quantile=0.5,
+    )
+
+    # The more confident half of the View holds none of the food.
+    assert pipeline.estimate(DISH).foods == ()
+    every_point = pipeline.with_confidence_quantile(0.0).estimate(DISH)
+    assert every_point.foods[0].volume_ml == pytest.approx(true_volume, rel=0.08)
+    assert segmenter.calls == 2
+    # The first pipeline keeps its own quantile.
+    assert pipeline.estimate(DISH).foods == ()
+
+
 def test_named_foods_do_not_take_recognized_names_from_the_cache(tmp_path):
     pipeline, _, _, _ = _pipeline(cache=StageCache(tmp_path))
     pipeline.run(DISH)

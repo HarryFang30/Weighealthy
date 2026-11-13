@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from weighealthy.domain import Dish, DishEstimate, FoodEstimate, FoodLabel
+from weighealthy.domain import UNKNOWN, Dish, DishEstimate, FoodEstimate, FoodLabel
 from weighealthy.recognition.base import DirectEstimator
 
-WHOLE_DISH = FoodLabel("whole dish", "unknown")
+WHOLE_DISH = FoodLabel("whole dish", UNKNOWN)
 
 
 class VlmDirectEstimator:

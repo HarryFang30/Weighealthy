@@ -2,7 +2,8 @@
 
 A phone stores a photo as its sensor saw it and notes the rotation in EXIF, which the models do
 not read, so each photo is saved upright. It is also shrunk to the long side at which the first
-real captures were measured (docs/adr/0015). The EXIF focal length survives both.
+real captures were measured (scripts/prepare_food_calibration_test.py). The EXIF focal length
+survives both.
 """
 
 from __future__ import annotations

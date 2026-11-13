@@ -1,11 +1,16 @@
-"""The demo service's web face: one page, one request that estimates, one that shows the overlay.
+"""The demo service's web face: the page and the requests it makes. See docs/demo.md.
 
-POST /estimate   multipart form: top (one photo), sides (photos), foods (names, optional)
+GET  /                                  the page
+GET  /info                              what the service takes, and the Vocabulary
+POST /estimate                          multipart form: top (one photo), sides (photos), foods
+                                        (names, optional)
+GET  /captures/{capture_id}/breakdown.jpg   a finished capture's overlay
 """
 
 from __future__ import annotations
 
 import re
+from http import HTTPStatus
 from importlib import resources
 from typing import Annotated
 
@@ -14,18 +19,16 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from weighealthy.demo.capture import MAX_SIDE_PX
 from weighealthy.demo.service import DemoService
-from weighealthy.domain import DishError
+from weighealthy.domain import UNKNOWN, DishError
 from weighealthy.estimation.food_table import FoodTable
-from weighealthy.recognition.vocabulary import UNKNOWN
-from weighealthy.viz.overlay import food_colors, marker_ink
+from weighealthy.viz.overlay import Color, food_colors, marker_ink
 
 MAX_SIDE_VIEWS = 16
-MAX_PHOTO_BYTES = 64 * 1024 * 1024
-UNREADABLE = 422
-TOO_LARGE = 413
+MAX_PHOTO_MB = 64
+MAX_PHOTO_BYTES = MAX_PHOTO_MB * 1024 * 1024
 
 
-def _hex(color: tuple[int, int, int]) -> str:
+def _hex(color: Color) -> str:
     return "#{:02x}{:02x}{:02x}".format(*color)
 
 
@@ -56,14 +59,20 @@ def create_app(service: DemoService) -> FastAPI:
     ) -> dict:
         sides = sides or []
         if len(sides) > MAX_SIDE_VIEWS:
-            raise HTTPException(UNREADABLE, f"Send at most {MAX_SIDE_VIEWS} side photos.")
+            raise HTTPException(
+                HTTPStatus.UNPROCESSABLE_ENTITY, f"Send at most {MAX_SIDE_VIEWS} side photos."
+            )
         photos = [upload.file.read(MAX_PHOTO_BYTES + 1) for upload in (top, *sides)]
         if any(len(photo) > MAX_PHOTO_BYTES for photo in photos):
-            raise HTTPException(TOO_LARGE, "A photo is larger than 64 MB.")
+            raise HTTPException(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"A photo is larger than {MAX_PHOTO_MB} MB."
+            )
         try:
             found = service.estimate(photos[0], photos[1:], re.split(r"[,\n]", foods))
         except DishError as error:
-            raise HTTPException(UNREADABLE, f"Could not estimate this Dish: {error}") from error
+            raise HTTPException(
+                HTTPStatus.UNPROCESSABLE_ENTITY, f"Could not estimate this Dish: {error}"
+            ) from error
         estimate = found.result.estimate
         colors = food_colors(estimate)
         return {
@@ -93,7 +102,7 @@ def create_app(service: DemoService) -> FastAPI:
     def breakdown(capture_id: str) -> FileResponse:
         path = service.breakdown(capture_id)
         if path is None:
-            raise HTTPException(404, "No such capture.")
+            raise HTTPException(HTTPStatus.NOT_FOUND, "No such capture.")
         return FileResponse(path, media_type="image/jpeg")
 
     return app

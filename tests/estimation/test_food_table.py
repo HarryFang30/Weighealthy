@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from weighealthy.domain import FoodLabel
-from weighealthy.estimation.food_table import UNKNOWN, FoodTable, read_densities
+from weighealthy.domain import TOTAL_FIELDS, UNKNOWN, FoodLabel
+from weighealthy.estimation.food_table import FoodTable, read_densities
 from weighealthy.estimation.nutrition import estimate_dish
 
 
@@ -26,6 +26,16 @@ def test_unknown_entries_get_typical_values():
     assert record.name == UNKNOWN
     assert 0 < record.density_g_per_ml < 1.2
     assert 0.1 < record.energy_kcal_per_g < 5
+
+
+def test_a_record_turns_grams_into_the_totals_an_estimate_states():
+    record = FoodTable.load().record("olive oil")
+    amounts = record.amounts(10.0)
+
+    assert tuple(amounts) == TOTAL_FIELDS
+    assert amounts["mass_g"] == 10.0
+    assert amounts["energy_kcal"] == pytest.approx(10.0 * record.energy_kcal_per_g)
+    assert amounts["fat_g"] == pytest.approx(10.0 * record.fat_g_per_g)
 
 
 def test_with_densities_overrides_only_given_entries():

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 
 from rapidfuzz import fuzz, process
 
-UNKNOWN = "unknown"
+from weighealthy.domain import UNKNOWN
+
 EXACT_ENOUGH = 75
 WORD_OVERLAP_ENOUGH = 90
 
@@ -45,10 +46,9 @@ QUALIFIERS = {
 class Vocabulary:
     """The canonical food names that every Food Item maps to."""
 
-    def __init__(self, names: Iterable[str], aliases: Mapping[str, str] = ALIASES) -> None:
+    def __init__(self, names: Iterable[str]) -> None:
         self.names = list(names)
         self._lookup = set(self.names)
-        self._aliases = aliases
 
     def match(self, name: str) -> str:
         """Return the closest entry, or UNKNOWN when nothing is close."""
@@ -56,8 +56,8 @@ class Vocabulary:
         simplified = " ".join(w for w in re.findall(r"[\w()'-]+", name) if w not in QUALIFIERS)
         for candidate in (name, simplified):
             for form in (candidate, *_number_variants(candidate)):
-                if form in self._aliases:
-                    return self._aliases[form]
+                if form in ALIASES:
+                    return ALIASES[form]
             for form in (candidate, *_number_variants(candidate)):
                 if form in self._lookup:
                     return form

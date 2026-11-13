@@ -20,6 +20,9 @@ from weighealthy.domain import Dish, ViewKind
 from weighealthy.recognition.base import DIRECT_ESTIMATE_PROMPT
 
 RESULT_COLUMNS = ["dish_id", "service", "mode", "mass_g", "energy_kcal", "model", "date"]
+SERVICES = ("claude", "chatgpt")
+# A chat sees the Top-down View alone, or every View of the Dish.
+MODES = ("single", "multi")
 ENERGY_STRATA = 4
 
 
@@ -36,12 +39,7 @@ def sample_dishes(
     return sorted(sampled)
 
 
-def export_kit(
-    dishes: Iterable[Dish],
-    output_dir: Path,
-    services: Sequence[str] = ("claude", "chatgpt"),
-    modes: Sequence[str] = ("single", "multi"),
-) -> None:
+def export_kit(dishes: Iterable[Dish], output_dir: Path) -> None:
     """Write images per Dish, the shared prompt and a results sheet with one row per chat."""
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "prompt.txt").write_text(DIRECT_ESTIMATE_PROMPT + "\n")
@@ -60,8 +58,8 @@ def export_kit(
         writer = csv.writer(handle)
         writer.writerow(RESULT_COLUMNS)
         for dish_id in dish_ids:
-            for service in services:
-                for mode in modes:
+            for service in SERVICES:
+                for mode in MODES:
                     writer.writerow([dish_id, service, mode, "", "", "", ""])
 
 

@@ -12,9 +12,11 @@ import numpy as np
 from PIL import Image
 
 from weighealthy.data.side_views import extract_side_views
-from weighealthy.domain import Dish, View, ViewKind
+from weighealthy.domain import Dish, View, ViewKind, ViewSetSpec
 
 CAMERAS = ("A", "B", "C", "D")
+# The overhead depth image, stored next to the Top-down View's color image.
+DEPTH_FILENAME = "depth_raw.png"
 INGREDIENT_FIELDS = 7
 METADATA_FILES = ("dish_metadata_cafe1.csv", "dish_metadata_cafe2.csv")
 # Measured by scripts/audit_side_orientation.py: all four cameras flip between
@@ -33,14 +35,6 @@ class OfficialSplit(StrEnum):
     RGB_TEST = "rgb_test_ids"
     DEPTH_TRAIN = "depth_train_ids"
     DEPTH_TEST = "depth_test_ids"
-
-
-@dataclass(frozen=True)
-class ViewSetSpec:
-    """Which Views of a Dish to process."""
-
-    top_down: bool
-    side_count: int
 
 
 @dataclass(frozen=True)
@@ -63,7 +57,7 @@ class DishLabel:
 
     @property
     def timestamp(self) -> int:
-        return int(self.dish_id.removeprefix("dish_"))
+        return dish_timestamp(self.dish_id)
 
 
 class Nutrition5k:
@@ -92,7 +86,7 @@ class Nutrition5k:
         return self.root / "imagery" / "realsense_overhead" / dish_id / "rgb.png"
 
     def top_down_depth(self, dish_id: str) -> Path:
-        return self.root / "imagery" / "realsense_overhead" / dish_id / "depth_raw.png"
+        return self.root / "imagery" / "realsense_overhead" / dish_id / DEPTH_FILENAME
 
     def has_top_down(self, dish_id: str) -> bool:
         return self.top_down_rgb(dish_id).exists() and self.top_down_depth(dish_id).exists()
@@ -129,9 +123,14 @@ class Nutrition5k:
         partial.rename(output_dir)
 
 
+def dish_timestamp(dish_id: str) -> int:
+    """The Unix time a Dish was scanned at, which its ID carries."""
+    return int(dish_id.removeprefix("dish_"))
+
+
 def side_views_upside_down(dish_id: str) -> bool:
     """Side cameras were mounted upside down early in the collection."""
-    return int(dish_id.removeprefix("dish_")) < SIDE_CAMERAS_UPRIGHT_SINCE
+    return dish_timestamp(dish_id) < SIDE_CAMERAS_UPRIGHT_SINCE
 
 
 def load_sensor_depth(path: Path) -> np.ndarray:

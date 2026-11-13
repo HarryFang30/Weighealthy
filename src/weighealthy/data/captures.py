@@ -3,7 +3,8 @@
 Layout:
 
     captures/labels.csv              dish_id,mass_g,energy_kcal (energy_kcal may be empty)
-    captures/foods.csv               dish_id,food,grams,names (only when foods were weighed apart)
+    captures/foods.csv               dish_id,food,grams,names and, optionally, set
+                                     (only when foods were weighed apart)
     captures/<dish_id>/top.jpg       Top-down View
     captures/<dish_id>/views/*.jpg   Side Views
 
@@ -11,6 +12,7 @@ Each View takes its focal length from the photo's EXIF when the camera wrote one
 
 foods.csv has one row per food weighed on its own. `names` holds the names that food is given to
 the pipeline under, separated by semicolons; left out, it is `food` with spaces for underscores.
+`set` names the part of a dataset the Dish belongs to, such as its calibration or test Dishes.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from pathlib import Path
 
 from PIL import ExifTags, Image
 
-from weighealthy.domain import Dish, View, ViewKind
+from weighealthy.domain import Dish, View, ViewKind, ViewSetSpec
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 # A 35 mm equivalent focal length is stated for the 43.3 mm diagonal of a 36 by 24 mm frame.
@@ -47,12 +49,18 @@ class WeighedFood:
     set: str = ""
 
 
-def load_capture(dish_dir: Path, include_top_down: bool = True, include_side: bool = True) -> Dish:
-    """Build a Dish from one capture directory."""
-    views: list[View] = []
+def load_capture(dish_dir: Path, views: ViewSetSpec | None = None) -> Dish:
+    """Build a Dish from one capture directory, with every View unless a spec leaves some out.
+
+    A capture holds as many Side Views as were photographed, so a spec that asks for any takes
+    them all.
+    """
+    include_top_down = views is None or views.top_down
+    include_side = views is None or views.side_count != 0
+    selected: list[View] = []
     top = dish_dir / "top.jpg"
     if include_top_down and top.exists():
-        views.append(
+        selected.append(
             View(
                 id="top",
                 path=top,
@@ -61,7 +69,7 @@ def load_capture(dish_dir: Path, include_top_down: bool = True, include_side: bo
             )
         )
     if include_side:
-        views.extend(
+        selected.extend(
             View(
                 id=path.stem,
                 path=path,
@@ -71,7 +79,7 @@ def load_capture(dish_dir: Path, include_top_down: bool = True, include_side: bo
             for path in sorted((dish_dir / "views").glob("*"))
             if path.suffix.lower() in IMAGE_SUFFIXES
         )
-    return Dish(id=dish_dir.name, views=tuple(views))
+    return Dish(id=dish_dir.name, views=tuple(selected))
 
 
 def exif_focal_length_px(path: Path) -> float | None:

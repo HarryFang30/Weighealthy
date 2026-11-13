@@ -88,7 +88,7 @@ def test_an_upload_returns_each_food_and_an_overlay(client, tmp_path):
     assert food["mass_g"] == pytest.approx(food["volume_ml"] * 0.7)
     assert body["mass_g"] == pytest.approx(food["mass_g"])
     assert body["notes"] == []
-    # The page lists the foods, each with the colour and ink of its marker on the overlay.
+    # The page lists the foods, each with the color and ink of its marker on the overlay.
     assert (food["color"], food["ink"]) == ("#ff9830", "#1d1d1f")
 
     overlay = client.get(body["breakdown"])

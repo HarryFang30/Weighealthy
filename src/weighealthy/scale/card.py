@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 from weighealthy.domain import ReconstructedView, Reconstruction, ViewMasks
-from weighealthy.reconstruction.geometry import resample_to_view
+from weighealthy.reconstruction.geometry import MAD_TO_SIGMA, resample_to_view
 from weighealthy.scale.base import ScaleError
 
 CARD_LENGTH_M = 0.0856
@@ -155,7 +155,7 @@ def _fit_plane(points: np.ndarray) -> tuple[np.ndarray, float]:
         middle = points[keep].mean(axis=0)
         normal = np.linalg.svd(points[keep] - middle, full_matrices=False)[2][2]
         residuals = np.abs((points - middle) @ normal)
-        spread = np.median(residuals[keep]) * 1.4826
+        spread = np.median(residuals[keep]) * MAD_TO_SIGMA
         keep = residuals <= PLANE_TRIM_DEVIATIONS * max(spread, 1e-12)
     return normal, float(normal @ middle)
 

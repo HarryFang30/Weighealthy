@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import json
 import random
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from weighealthy.data.nutrition5k import DishLabel
+    from weighealthy.domain import Dish
+    from weighealthy.pipeline import Pipeline, PipelineConfig
+    from weighealthy.pipeline.pipeline import DishEstimator
 
 app = typer.Typer(no_args_is_help=True, help=__doc__)
 data_app = typer.Typer(no_args_is_help=True, help="Download and inspect datasets.")
@@ -18,6 +27,10 @@ app.add_typer(benchmark_app, name="benchmark")
 app.add_typer(baseline_app, name="baseline")
 
 DataRoot = Annotated[Path, typer.Option(envvar="WEIGHEALTHY_DATA", help="Nutrition5k directory.")]
+# For commands that can read another dataset instead.
+OptionalDataRoot = Annotated[
+    Path | None, typer.Option(envvar="WEIGHEALTHY_DATA", help="Nutrition5k directory.")
+]
 OmniFood8KRoot = Annotated[
     Path | None,
     typer.Option(help="Use OmniFood8K from this folder, which holds 8036/; splits: train, test."),
@@ -123,27 +136,13 @@ def estimate(
     """Estimate one self-captured Dish and render its breakdown."""
     from weighealthy.data.captures import load_capture
     from weighealthy.domain import DishError
-    from weighealthy.pipeline import PipelineConfig
-    from weighealthy.pipeline.build import build_pipeline
     from weighealthy.viz.report import estimate_notes, save_report
 
-    pipeline_config = PipelineConfig.from_yaml(config)
-    pipeline_config.scale.fallback_metric |= fallback_metric
-    dish = load_capture(
-        capture,
-        include_top_down=pipeline_config.views.top_down,
-        include_side=pipeline_config.views.side_count != 0,
+    pipeline_config = _load_config(config, fallback_metric)
+    dish = load_capture(capture, pipeline_config.views.spec())
+    pipeline = _build_pipeline(
+        pipeline_config, device, food_names=list(food) or None, densities=_fitted(densities)
     )
-    try:
-        pipeline = build_pipeline(
-            pipeline_config,
-            device,
-            food_names=list(food) or None,
-            densities=_fitted(densities),
-        )
-    except ValueError as error:
-        typer.echo(str(error), err=True)
-        raise typer.Exit(2) from error
     try:
         result = pipeline.run(dish)
     except DishError as error:
@@ -188,12 +187,9 @@ def serve(
         typer.echo(f"The demo service needs requirements-demo.txt: {error}", err=True)
         raise typer.Exit(2) from error
     from weighealthy.demo.service import DemoService
-    from weighealthy.pipeline import PipelineConfig
-    from weighealthy.pipeline.build import build_pipeline
 
-    pipeline_config = PipelineConfig.from_yaml(config)
-    pipeline_config.scale.fallback_metric |= fallback_metric
-    pipeline = build_pipeline(
+    pipeline_config = _load_config(config, fallback_metric)
+    pipeline = _build_pipeline(
         pipeline_config, device, recognize=recognize, densities=_fitted(densities)
     )
     service = DemoService(pipeline, pipeline_config, output, recognizes=recognize)
@@ -222,19 +218,13 @@ def fit_densities(
         measure_servings,
         save_fit,
     )
-    from weighealthy.pipeline import PipelineConfig
-    from weighealthy.pipeline.build import build_pipeline
 
-    pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config = _load_config(config)
     weighed = load_weighed_foods(captures)
-    pipeline = build_pipeline(pipeline_config, device, cache_dir, recognize=False)
+    pipeline = _build_pipeline(pipeline_config, device, cache_dir=cache_dir, recognize=False)
     servings = []
     for dish_id, foods in weighed.items():
-        dish = load_capture(
-            captures / dish_id,
-            include_top_down=pipeline_config.views.top_down,
-            include_side=pipeline_config.views.side_count != 0,
-        )
+        dish = load_capture(captures / dish_id, pipeline_config.views.spec())
         try:
             result = pipeline.with_foods(name for food in foods for name in food.names).run(dish)
         except DishError as error:
@@ -255,7 +245,7 @@ def fit_densities(
 def run(
     config: ConfigPath,
     output: RunDir,
-    root: DataRoot = None,
+    root: OptionalDataRoot = None,
     split: Annotated[str, typer.Option(help="fit, val or test.")] = "val",
     captures: Annotated[Path | None, typer.Option(help="Use this captures directory.")] = None,
     omnifood8k: OmniFood8KRoot = None,
@@ -271,12 +261,8 @@ def run(
     device: str = "cuda",
 ) -> None:
     """Run the pipeline over a dataset split or a captures directory."""
-    from weighealthy.pipeline import PipelineConfig
-    from weighealthy.pipeline.build import build_pipeline
-
-    pipeline_config = PipelineConfig.from_yaml(config)
-    pipeline_config.scale.fallback_metric |= fallback_metric
-    estimator = build_pipeline(pipeline_config, device, cache)
+    pipeline_config = _load_config(config, fallback_metric)
+    estimator = _build_pipeline(pipeline_config, device, cache_dir=cache)
     _run_estimator(
         estimator,
         pipeline_config,
@@ -330,7 +316,7 @@ def calibrate(
 @app.command("evaluate")
 def evaluate(
     run_dir: RunDir,
-    root: DataRoot = None,
+    root: OptionalDataRoot = None,
     captures: Annotated[Path | None, typer.Option(help="Score against labels.csv here.")] = None,
     omnifood8k: OmniFood8KRoot = None,
     calibration: Annotated[Path | None, typer.Option(help="Apply this calibration.")] = None,
@@ -370,7 +356,7 @@ def fit_factor(
     calibration: Annotated[Path, typer.Option(help="Calibration whose densities to keep.")],
     dish_list: Annotated[Path, typer.Option(help="File of the Dish IDs to fit on.")],
     output: Annotated[Path, typer.Option(help="Where to write the rescaled calibration.")],
-    root: DataRoot = None,
+    root: OptionalDataRoot = None,
     omnifood8k: OmniFood8KRoot = None,
 ) -> None:
     """Fit one factor each for mass and energy on a few Dishes from another capture setup."""
@@ -401,7 +387,7 @@ def fit_factor(
 def compare(
     run_a: RunDir,
     run_b: RunDir,
-    root: DataRoot = None,
+    root: OptionalDataRoot = None,
     omnifood8k: OmniFood8KRoot = None,
     field: str = "mass_g",
     calibration_a: Annotated[Path | None, typer.Option(help="Apply this calibration to A.")] = None,
@@ -432,11 +418,12 @@ def baseline_export(
 ) -> None:
     """Write a kit for running baselines by hand on a fixed sample of test Dishes."""
     from weighealthy.baselines.manual_kit import export_kit, sample_dishes
-    from weighealthy.data.nutrition5k import Nutrition5k, ViewSetSpec
-    from weighealthy.experiments.splits import Split, split_dishes
+    from weighealthy.data.nutrition5k import Nutrition5k
+    from weighealthy.domain import ViewSetSpec
+    from weighealthy.experiments.splits import DatasetSplit, split_dishes
 
     dataset = Nutrition5k(root)
-    sampled = sample_dishes(split_dishes(dataset, Split.TEST), dataset.labels(), dishes)
+    sampled = sample_dishes(split_dishes(dataset, DatasetSplit.TEST), dataset.labels(), dishes)
     spec = ViewSetSpec(top_down=True, side_count=side_count)
     decoded = views_root or output / "views"
     export_kit((dataset.dish(dish_id, spec, decoded) for dish_id in sampled), output)
@@ -476,7 +463,7 @@ def baseline_evaluate(
 def baseline_vlm(
     config: ConfigPath,
     output: RunDir,
-    root: DataRoot = None,
+    root: OptionalDataRoot = None,
     split: str = "test",
     captures: Annotated[Path | None, typer.Option(help="Use this captures directory.")] = None,
     shard_index: int = 0,
@@ -487,10 +474,9 @@ def baseline_vlm(
 ) -> None:
     """Ask the vision-language model for Dish totals directly, with no geometry."""
     from weighealthy.baselines.vlm_direct import VlmDirectEstimator
-    from weighealthy.pipeline import PipelineConfig
     from weighealthy.recognition.qwen import QwenChat, QwenDirectEstimator
 
-    pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config = _load_config(config)
     chat = QwenChat(pipeline_config.recognizer.model, device)
     estimator = VlmDirectEstimator(QwenDirectEstimator(chat, pipeline_config.recognizer.max_views))
     _run_estimator(
@@ -507,6 +493,26 @@ def baseline_vlm(
     )
 
 
+def _load_config(config: Path, fallback_metric: bool = False) -> PipelineConfig:
+    """Read a configuration, with --fallback-metric laid over it."""
+    from weighealthy.pipeline import PipelineConfig
+
+    pipeline_config = PipelineConfig.from_yaml(config)
+    pipeline_config.scale.fallback_metric |= fallback_metric
+    return pipeline_config
+
+
+def _build_pipeline(config: PipelineConfig, device: str, **options: Any) -> Pipeline:
+    """Load the models, ending the command on a configuration no pipeline can be built from."""
+    from weighealthy.pipeline.build import build_pipeline
+
+    try:
+        return build_pipeline(config, device, **options)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(2) from error
+
+
 def _fitted(densities: Path | None) -> dict[str, float] | None:
     from weighealthy.estimation.food_table import read_densities
 
@@ -514,8 +520,8 @@ def _fitted(densities: Path | None) -> dict[str, float] | None:
 
 
 def _run_estimator(
-    estimator,
-    config,
+    estimator: DishEstimator,
+    config: PipelineConfig,
     output: Path,
     root: Path | None,
     split: str,
@@ -539,16 +545,17 @@ def _run_estimator(
 
 
 def _dish_source(
-    config,
+    config: PipelineConfig,
     root: Path | None,
     split: str,
     captures: Path | None,
     views_root: Path,
     omnifood8k: Path | None = None,
-):
+) -> tuple[list[str], Callable[[str], Dish]]:
+    """The Dish IDs of a dataset split or a captures directory, and how to load each."""
     from weighealthy.data.captures import load_capture
-    from weighealthy.data.nutrition5k import Nutrition5k, ViewSetSpec
-    from weighealthy.experiments.splits import Split, split_dishes
+    from weighealthy.data.nutrition5k import Nutrition5k
+    from weighealthy.experiments.splits import DatasetSplit, split_dishes
 
     if omnifood8k is not None:
         from weighealthy.data.omnifood8k import OmniFood8K
@@ -558,20 +565,11 @@ def _dish_source(
 
     if captures is not None:
         dish_ids = sorted(path.name for path in captures.iterdir() if path.is_dir())
-
-        def make_capture(dish_id: str):
-            return load_capture(
-                captures / dish_id,
-                include_top_down=config.views.top_down,
-                include_side=config.views.side_count != 0,
-            )
-
-        return dish_ids, make_capture
+        return dish_ids, lambda dish_id: load_capture(captures / dish_id, config.views.spec())
 
     dataset = Nutrition5k(root)
-    spec = ViewSetSpec(config.views.top_down, config.views.side_count)
-    return split_dishes(dataset, Split(split)), lambda dish_id: dataset.dish(
-        dish_id, spec, views_root
+    return split_dishes(dataset, DatasetSplit(split)), lambda dish_id: dataset.dish(
+        dish_id, config.views.spec(), views_root
     )
 
 
@@ -589,7 +587,13 @@ def _load_run(run_dir: Path, calibration: Path | None) -> list[dict]:
     return apply_calibration(records, Calibration.load(calibration), FoodTable.load())
 
 
-def _truth(root: Path | None, captures: Path | None, dish_ids, omnifood8k: Path | None = None):
+def _truth(
+    root: Path | None,
+    captures: Path | None,
+    dish_ids: Iterable[str],
+    omnifood8k: Path | None = None,
+) -> pd.DataFrame:
+    """The labeled totals of these Dishes, from a captures directory or a dataset."""
     import pandas as pd
 
     from weighealthy.data.captures import load_capture_labels
@@ -605,7 +609,7 @@ def _truth(root: Path | None, captures: Path | None, dish_ids, omnifood8k: Path 
     return truth_frame(_dataset_labels(root, omnifood8k), dish_ids)
 
 
-def _dataset_labels(root: Path | None, omnifood8k: Path | None):
+def _dataset_labels(root: Path | None, omnifood8k: Path | None) -> dict[str, DishLabel]:
     """Labels with weighed parts per Dish: Ingredients for Nutrition5k, dishes for OmniFood8K."""
     if omnifood8k is not None:
         from weighealthy.data.omnifood8k import OmniFood8K

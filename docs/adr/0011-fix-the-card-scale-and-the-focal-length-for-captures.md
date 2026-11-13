@@ -81,7 +81,7 @@ The Rig scale had hidden this. It comes from aligning depths, and VGGT-Omega pla
 
 These numbers come from pasted cards and Nutrition5k's camera, whose focal length is known. Photos of real cards remain to be tested. [docs/capture.md](../capture.md) describes how to take them.
 
-The old anchor's column was measured with the code before this change. To reproduce the rest, after the validation run of `multi_view_omega_fused.yaml` and the densities-only calibration that the README's OmniFood8K section shows:
+The old anchor's column was measured with the code before this change. To reproduce the rest, after the validation run of `multi_view_omega_fused.yaml` and the densities-only calibration that [experiments.md](../experiments.md#transfer-to-omnifood8k) shows:
 
 ```bash
 python scripts/mcard_paste_check.py "$WEIGHEALTHY_DATA" runs/nutrition5k/multi_view_omega_fused_val \

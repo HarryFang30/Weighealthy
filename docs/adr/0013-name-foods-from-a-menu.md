@@ -56,7 +56,7 @@ Finer densities make the split's errors larger. One density per OmniFood8K dish,
 - Work on mass goes to the split between foods before naming or per-dish densities: which pixels belong to which named food. Text prompts lose a quarter to a third of named foods, and crops lose the context that names them. A Dish with one food per Vessel avoids the split altogether.
 - OmniFood8K's test split has now been used once, for naming only. Its mass has not been scored.
 
-To reproduce, on the server, with `requirements-train.txt` installed. `configs/omnifood8k_density_plates.txt` lists the 1,500 training plates, drawn at random with seed 20261104 from those weighed by dish and outside the 500 scored samples.
+To reproduce, on the server, with `requirements-train.txt` installed and `WEIGHEALTHY_DATASETS`, `WEIGHEALTHY_RUNS` and `WEIGHEALTHY_MODELS` set as [scripts/README.md](../../scripts/README.md#paths) describes. `configs/omnifood8k_density_plates.txt` lists the 1,500 training plates, drawn at random with seed 20261104 from those weighed by dish and outside the 500 scored samples.
 
 ```bash
 for dataset in nutrition5k omnifood8k; do

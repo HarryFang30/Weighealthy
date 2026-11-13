@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 from weighealthy.domain import DirectEstimate, DishError, View, ViewKind
@@ -67,6 +67,11 @@ def parse_food_list(answer: str) -> list[str]:
         names = re.findall(r'"([^"]*)"', match.group(1))
         if not match.group(2) and not names:
             raise RecognitionError(f"Malformed food list: {answer!r}")
+    return clean_names(names)
+
+
+def clean_names(names: Iterable[str]) -> list[str]:
+    """Lowercase the names and drop empty and repeated ones, keeping their order."""
     cleaned = (name.strip().lower() for name in names)
     return list(dict.fromkeys(name for name in cleaned if name))
 

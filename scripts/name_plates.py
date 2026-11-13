@@ -5,7 +5,7 @@ Recognizers:
   menu    choosing from the 165-dish Menu; --model picks the checkpoint, --variant names it
 
     python scripts/name_plates.py --split test --recognizer menu --variant tuned \
-        --model /workspace/models/menu-lora/merged --out runs/recognition/names
+        --model models/menu-lora/merged --out runs/recognition/names
 
 Writes one JSON line per plate to <out>/omnifood8k_<split>.<variant>.<shard>.jsonl.
 """
@@ -21,7 +21,9 @@ from weighealthy.data.omnifood8k import OmniFood8K, dish_names
 from weighealthy.recognition.base import RecognitionError
 from weighealthy.recognition.menu import MenuRecognizer
 
-DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
+# The datasets and the weights; see scripts/README.md.
+DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "data"))
+MODELS = Path(os.environ.get("WEIGHEALTHY_MODELS", "models"))
 
 
 def main() -> None:
@@ -29,7 +31,7 @@ def main() -> None:
     parser.add_argument("--split", default="test")
     parser.add_argument("--recognizer", choices=("free", "menu"), required=True)
     parser.add_argument("--variant", required=True)
-    parser.add_argument("--model", default="/workspace/models/Qwen3.5-4B")
+    parser.add_argument("--model", default=str(MODELS / "Qwen3.5-4B"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=1)
@@ -62,7 +64,6 @@ def main() -> None:
             handle.flush()
             if n % 100 == 0:
                 print(args.shard, n, dish_id, names, flush=True)
-    print("NAMES_DONE", args.variant, args.shard, flush=True)
 
 
 if __name__ == "__main__":

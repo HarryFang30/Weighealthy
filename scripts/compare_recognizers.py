@@ -42,7 +42,6 @@ from scipy.optimize import linear_sum_assignment
 from weighealthy.data.nutrition5k import (
     SENSOR_FOCAL_PX,
     Nutrition5k,
-    ViewSetSpec,
     load_sensor_depth,
 )
 from weighealthy.data.omnifood8k import OmniFood8K, dish_names
@@ -61,13 +60,16 @@ from weighealthy.recognition.menu import MenuItems, MenuRecognizer, match_menu
 from weighealthy.reconstruction import build_reconstructor
 from weighealthy.reconstruction.geometry import resample_to_view
 from weighealthy.scale import CameraHeightAnchor
-from weighealthy.segmentation.base import fit_prompt, split_by_evidence
+from weighealthy.segmentation.base import MIN_EVIDENCE_PEAK, fit_prompt, split_by_evidence
 
-RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "/workspace/runs"))
-DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
+REPO = Path(__file__).resolve().parents[1]
+# Earlier runs, the datasets and the weights; see scripts/README.md.
+RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "runs"))
+DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "data"))
+MODELS = Path(os.environ.get("WEIGHEALTHY_MODELS", "models"))
 SETTINGS = {
     "nutrition5k": {
-        "config": "configs/multi_view_omega_fused.yaml",
+        "config": REPO / "configs/multi_view_omega_fused.yaml",
         "cache": RUNS / "nutrition5k/cache",
         "menu_runs": [
             RUNS / f"nutrition5k/topdown/multi_view_omega_fused_{s}" for s in ("fit", "val")
@@ -75,9 +77,12 @@ SETTINGS = {
         "dish_runs": [RUNS / "nutrition5k/topdown/multi_view_omega_fused_val"],
     },
     "omnifood8k": {
-        "config": "configs/omnifood8k_omega_fused.yaml",
+        "config": REPO / "configs/omnifood8k_omega_fused.yaml",
         "cache": RUNS / "omnifood8k/cache",
-        "dish_lists": ["configs/omnifood8k_validation.txt", "configs/omnifood8k_calibration.txt"],
+        "dish_lists": [
+            REPO / "configs/omnifood8k_validation.txt",
+            REPO / "configs/omnifood8k_calibration.txt",
+        ],
     },
 }
 
@@ -253,9 +258,9 @@ def split_masks(region, instances, maps, names, mode) -> dict[str, np.ndarray]:
         evidence = maps["semantic"]
     else:
         evidence = maps["soft"]
-        if mode in ("softnorm", "assign"):
+        if mode == "assign":
             peak = evidence[:, region].max(axis=1)
-            evidence = evidence / np.maximum(peak, 1e-6)[:, None, None]
+            evidence = evidence / np.maximum(peak, MIN_EVIDENCE_PEAK)[:, None, None]
     label = evidence.argmax(axis=0)
     if mode == "assign":
         units, claimed = [], np.zeros(region.shape, dtype=bool)
@@ -290,7 +295,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", choices=SETTINGS, required=True)
     parser.add_argument("--variants", default="free,menu,truth")
-    parser.add_argument("--model", default="/workspace/models/Qwen3.5-4B")
+    parser.add_argument("--model", default=str(MODELS / "Qwen3.5-4B"))
     parser.add_argument(
         "--menu-variant", default="menu", help="Name to store the menu answers under."
     )
@@ -329,10 +334,9 @@ def main() -> None:
         menu_ids = [r["dish_id"] for run in setting["menu_runs"] for r in load_records(run)]
         menu = nutrition5k_menu([labels[i] for i in menu_ids], items, table)
         dish_ids = sorted(r["dish_id"] for run in setting["dish_runs"] for r in load_records(run))
-        spec = ViewSetSpec(config.views.top_down, config.views.side_count)
 
         def make_dish(dish_id: str) -> Dish:
-            return dataset.dish(dish_id, spec, RUNS / "nutrition5k/views")
+            return dataset.dish(dish_id, config.views.spec(), RUNS / "nutrition5k/views")
 
         def truth_names(dish_id: str) -> list[str]:
             return list(visible_items(labels[dish_id], items, table))
@@ -540,7 +544,6 @@ def main() -> None:
                 print(
                     args.shard, n, dish_id, sorted(row["variants"]), list(row["errors"]), flush=True
                 )
-    print("COMPARE_DONE", args.dataset, args.shard, flush=True)
 
 
 if __name__ == "__main__":

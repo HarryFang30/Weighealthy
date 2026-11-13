@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,9 +21,9 @@ from weighealthy.data.nutrition5k import (
     SENSOR_FOCAL_PX,
     Nutrition5k,
     OfficialSplit,
-    ViewSetSpec,
     load_sensor_depth,
 )
+from weighealthy.domain import ViewSetSpec
 from weighealthy.reconstruction import build_reconstructor
 from weighealthy.reconstruction.geometry import resample_to_view, view_focal_length
 
@@ -189,14 +189,12 @@ def summarize(results: pd.DataFrame) -> pd.DataFrame:
     return summary.sort_values("height_mae_mm")
 
 
-def parse_candidates(
-    specs: Iterable[str], aliases: Mapping[str, str] | None = None
-) -> list[Candidate]:
+def parse_candidates(specs: Iterable[str]) -> list[Candidate]:
     """Parse name=model command line entries."""
     candidates = []
     for spec in specs:
         name, model = spec.split("=", 1)
-        candidates.append(Candidate(name, (aliases or {}).get(model, model)))
+        candidates.append(Candidate(name, model))
     return candidates
 
 

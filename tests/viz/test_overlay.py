@@ -40,11 +40,11 @@ def test_render_without_the_panel_is_the_view_with_its_marker(tmp_path):
     canvas = render_breakdown(path, {"rice": mask}, estimate, panel=False)
 
     assert canvas.size == (200, 150)
-    # The marker sits at the food's centre, in the colour the food is listed in.
+    # The marker sits at the food's center, in the color the food is listed in.
     assert canvas.getpixel((91, 75)) == food_colors(estimate)["rice"] == PALETTE[0]
     assert canvas.getpixel((5, 5)) == (10, 10, 10)
 
 
-def test_a_marker_takes_the_ink_that_reads_on_its_colour():
+def test_a_marker_takes_the_ink_that_reads_on_its_color():
     assert marker_ink((240, 200, 70)) == DARK_INK
     assert marker_ink((155, 89, 182)) == LIGHT_INK

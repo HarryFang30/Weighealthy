@@ -4,7 +4,7 @@ Training plates: OmniFood8K's training split by dish, without the 500 samples th
 uses, and the Nutrition5k fit Dishes by visible Menu Item. No validation or test Dish is used.
 Only the language model's projections get LoRA weights; the vision encoder stays frozen.
 
-    python scripts/train_menu_recognizer.py --out /workspace/models/menu-lora --epochs 2
+    python scripts/train_menu_recognizer.py --out models/menu-lora --epochs 2
 
 Writes <out>/adapter after each epoch, <out>/merged (a full checkpoint QwenChat can load) at the
 end, and <out>/log.jsonl with the loss.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import torch
 
-from weighealthy.data.nutrition5k import Nutrition5k, ViewSetSpec
+from weighealthy.data.nutrition5k import Nutrition5k
 from weighealthy.data.omnifood8k import OmniFood8K, dish_names
 from weighealthy.domain import ViewKind
 from weighealthy.estimation.food_table import FoodTable
@@ -32,9 +32,16 @@ from weighealthy.pipeline import PipelineConfig
 from weighealthy.recognition.menu import MenuItems
 from weighealthy.recognition.menu_training import MenuExample, render
 
-RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "/workspace/runs"))
-DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
-HELD_OUT = ("configs/omnifood8k_validation.txt", "configs/omnifood8k_calibration.txt")
+REPO = Path(__file__).resolve().parents[1]
+# Earlier runs, the datasets and the weights; see scripts/README.md.
+RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "runs"))
+DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "data"))
+MODELS = Path(os.environ.get("WEIGHEALTHY_MODELS", "models"))
+HELD_OUT = (
+    REPO / "configs/omnifood8k_validation.txt",
+    REPO / "configs/omnifood8k_calibration.txt",
+)
+LOG_EVERY_UPDATES = 10
 TARGETS = (
     r"model\.language_model\.layers\.\d+\."
     r"(self_attn\.(q|k|v|o)_proj|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)|mlp\.(gate|up|down)_proj)"
@@ -68,8 +75,7 @@ def nutrition5k_examples() -> list[MenuExample]:
             [labels[r["dish_id"]] for run in runs for r in load_records(run)], items, table
         )
     )
-    config = PipelineConfig.from_yaml("configs/multi_view_omega_fused.yaml")
-    spec = ViewSetSpec(config.views.top_down, config.views.side_count)
+    spec = PipelineConfig.from_yaml(REPO / "configs/multi_view_omega_fused.yaml").views.spec()
     examples = []
     for record in load_records(runs[0]):
         truth = visible_items(labels[record["dish_id"]], items, table)
@@ -127,7 +133,7 @@ def encode(processor, paths, prompt, answer, device):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default="/workspace/models/Qwen3.5-4B")
+    parser.add_argument("--model", default=str(MODELS / "Qwen3.5-4B"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--epochs", type=float, default=2.0)
     parser.add_argument("--lr", type=float, default=1e-4)
@@ -155,7 +161,6 @@ def main() -> None:
         merged.config.use_cache = True
         merged.save_pretrained(args.out / "merged", safe_serialization=True)
         AutoProcessor.from_pretrained(args.model).save_pretrained(args.out / "merged")
-        print("MERGE_DONE", flush=True)
         return
 
     rng = random.Random(args.seed)
@@ -195,7 +200,7 @@ def main() -> None:
     device = next(model.parameters()).device
     order: list[int] = []
     start = time.time()
-    running, update = 0.0, 0
+    running, update, logged = 0.0, 0, 0
     model.train()
     for step in range(total):
         if not order:
@@ -219,18 +224,20 @@ def main() -> None:
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
             update += 1
-            if update % 10 == 0 or step == total - 1:
+            if update % LOG_EVERY_UPDATES == 0 or step == total - 1:
                 entry = {
                     "update": update,
                     "examples": step + 1,
-                    "loss": running / 10,
-                    "lr": lr_at(update),
+                    # The mean over the updates since the last entry, which the last one of a
+                    # run has fewer of.
+                    "loss": running / (update - logged),
+                    "lr": lr_at(update - 1),
                     "minutes": (time.time() - start) / 60,
                 }
                 print(json.dumps(entry), flush=True)
                 with open(args.out / "log.jsonl", "a") as log:
                     log.write(json.dumps(entry) + "\n")
-                running = 0.0
+                running, logged = 0.0, update
         if (step + 1) % 1000 == 0 or (step + 1) % len(examples) == 0:
             model.save_pretrained(args.out / "adapter")
         if (time.time() - start) / 3600 > args.hours:
@@ -238,14 +245,12 @@ def main() -> None:
             break
     model.save_pretrained(args.out / "adapter")
     if args.max_steps:
-        print("TIMING_DONE", flush=True)
         return
     merged = model.merge_and_unload()
     # Training turned the cache off for gradient checkpointing; generation needs it back.
     merged.config.use_cache = True
     merged.save_pretrained(args.out / "merged", safe_serialization=True)
     processor.save_pretrained(args.out / "merged")
-    print("TRAINING_DONE", flush=True)
 
 
 if __name__ == "__main__":

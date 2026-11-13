@@ -9,6 +9,12 @@ description = "Food mass and calorie estimation through recognition and volume r
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dynamic = ["dependencies"]
+keywords = ["food", "nutrition", "mass estimation", "3D reconstruction", "computer vision"]
+
+[project.urls]
+Repository = "https://github.com/HarryFang30/Weighealthy"
+Documentation = "https://github.com/HarryFang30/Weighealthy/tree/main/docs"
+Changelog = "https://github.com/HarryFang30/Weighealthy/blob/main/CHANGELOG.md"
 
 [project.scripts]
 weighealthy = "weighealthy.cli:app"

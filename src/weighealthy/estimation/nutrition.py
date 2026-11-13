@@ -21,16 +21,6 @@ def estimate_dish(
         if volume <= 0:
             continue
         record = table.record(label.vocabulary_entry)
-        mass = volume * record.density_g_per_ml
-        foods.append(
-            FoodEstimate(
-                label=label,
-                volume_ml=volume,
-                mass_g=mass,
-                energy_kcal=mass * record.energy_kcal_per_g,
-                fat_g=mass * record.fat_g_per_g,
-                carb_g=mass * record.carb_g_per_g,
-                protein_g=mass * record.protein_g_per_g,
-            )
-        )
+        amounts = record.amounts(volume * record.density_g_per_ml)
+        foods.append(FoodEstimate(label=label, volume_ml=volume, **amounts))
     return DishEstimate(dish_id=dish_id, foods=tuple(foods))

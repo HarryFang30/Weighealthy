@@ -59,7 +59,7 @@ captures/lunch/views/*.jpg
 weighealthy estimate --config configs/capture_mcard.yaml --capture captures/lunch --output out/lunch
 ```
 
-To estimate many Dishes without reloading the models, or from a phone's browser, run `weighealthy serve` instead; see the README.
+To estimate many Dishes without reloading the models, or from a phone's browser, run `weighealthy serve` instead; see [demo.md](demo.md).
 
 With `captures/foods.csv` written, fit the densities and use them:
 

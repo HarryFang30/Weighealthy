@@ -5,6 +5,7 @@ from weighealthy.reconstruction.geometry import (
     camera_depth,
     from_depth_maps,
     invert_pose,
+    reliable_pixels,
     resample_to_view,
     unproject_depth,
 )
@@ -68,3 +69,17 @@ def test_resample_to_view_honors_the_crop_box():
     image = np.zeros((4, 12), dtype=bool)
     image[:, :6] = True
     assert resample_to_view(image, view).tolist() == [[True, False], [True, False]]
+
+
+def test_reliable_pixels_reach_the_quantile_and_have_a_reading():
+    view = ReconstructedView(
+        view_id="a",
+        points=np.zeros((2, 2, 3)),
+        depth=np.zeros((2, 2)),
+        confidence=np.array([[0.0, 1.0], [2.0, 3.0]]),
+        world_from_camera=np.eye(4),
+        crop_box=(0, 0, 2, 2),
+    )
+    assert reliable_pixels(view, 0.5).tolist() == [[False, False], [True, True]]
+    # At quantile 0 every pixel reaches it, and the one without a reading still does not count.
+    assert reliable_pixels(view, 0.0).tolist() == [[False, True], [True, True]]

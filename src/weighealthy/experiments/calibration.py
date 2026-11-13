@@ -23,6 +23,7 @@ from scipy import sparse
 from scipy.optimize import linprog
 
 from weighealthy.data.nutrition5k import DishLabel
+from weighealthy.domain import TOTAL_FIELDS
 from weighealthy.estimation.food_table import FoodTable
 
 DOMINANT_SHARE = 0.8
@@ -149,18 +150,11 @@ def apply_calibration(
     adjusted = table.with_densities(calibration.densities)
     results = []
     for record in records:
-        totals = dict.fromkeys(("mass_g", "energy_kcal", "fat_g", "carb_g", "protein_g"), 0.0)
+        totals = dict.fromkeys(TOTAL_FIELDS, 0.0)
         foods = []
         for food in record["foods"]:
             entry = adjusted.record(food["label"]["vocabulary_entry"])
-            mass = food["volume_ml"] * entry.density_g_per_ml
-            amounts = {
-                "mass_g": mass,
-                "energy_kcal": mass * entry.energy_kcal_per_g,
-                "fat_g": mass * entry.fat_g_per_g,
-                "carb_g": mass * entry.carb_g_per_g,
-                "protein_g": mass * entry.protein_g_per_g,
-            }
+            amounts = entry.amounts(food["volume_ml"] * entry.density_g_per_ml)
             foods.append({**food, **amounts})
             for field, amount in amounts.items():
                 totals[field] += amount

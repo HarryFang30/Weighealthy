@@ -4,12 +4,23 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 from scipy import ndimage
 
 from weighealthy.domain import View, ViewMasks
+
+# How the food region is divided among the names: "text" keeps each name's detections above a
+# score and gives the rest to the nearest one; "softnorm" gives each pixel to the name with the
+# most evidence there, scaled to that name's peak. See docs/adr/0014.
+SplitRule = Literal["text", "softnorm"]
+# A name with no evidence anywhere in the food region keeps this floor instead of its peak, so its
+# noise is not scaled up to full evidence.
+MIN_EVIDENCE_PEAK = 1e-6
+# SAM 3's text encoder is CLIP's, which reads at most 32 tokens with its start and end tokens, and
+# its processor does not truncate.
+MAX_PROMPT_TOKENS = 32
 
 
 class Segmenter(Protocol):
@@ -92,11 +103,6 @@ def exclusive_food_masks(candidates: Mapping[str, ScoredMask]) -> dict[str, np.n
     return {name: result[name] for name in candidates}
 
 
-# A name with no evidence anywhere in the food region keeps this floor instead of its peak, so its
-# noise is not scaled up to full evidence.
-MIN_EVIDENCE_PEAK = 1e-6
-
-
 def split_by_evidence(
     food_region: np.ndarray, evidence: np.ndarray, food_names: Sequence[str]
 ) -> dict[str, np.ndarray]:
@@ -114,11 +120,6 @@ def split_by_evidence(
     scaled = evidence / np.maximum(peak, MIN_EVIDENCE_PEAK)[:, None, None]
     owner = scaled.argmax(axis=0)
     return {name: food_region & (owner == index) for index, name in enumerate(food_names)}
-
-
-# SAM 3's text encoder is CLIP's, which reads at most 32 tokens with its start and end tokens, and
-# its processor does not truncate.
-MAX_PROMPT_TOKENS = 32
 
 
 def fit_prompt(tokenizer, prompt: str, limit: int = MAX_PROMPT_TOKENS) -> str:

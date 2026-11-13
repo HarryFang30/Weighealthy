@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +11,9 @@ from scipy import ndimage
 
 from weighealthy.domain import DishEstimate
 
-PALETTE = [
+Color = tuple[int, int, int]
+
+PALETTE: list[Color] = [
     (255, 152, 48),
     (164, 217, 95),
     (67, 170, 80),
@@ -26,10 +28,11 @@ PALETTE = [
 PANEL_WIDTH = 460
 FILL_OPACITY = 0.38
 OUTLINE_PIXELS = 3
-# A marker's radius is this share of the photo's height. Without the panel the markers are larger,
-# since they alone tie each food to a list beside the photo, which is then shown small.
-MARKER_SHARE = 40
-LONE_MARKER_SHARE = 24
+# The photo's height over a marker's radius. Without the panel the markers are larger, since they
+# alone tie each food to a list beside the photo, which is then shown small.
+HEIGHT_OVER_RADIUS = 40
+HEIGHT_OVER_LONE_RADIUS = 24
+MIN_RADIUS_PX = 12
 PANEL_COLOR = (16, 24, 32)
 DARK_INK = (29, 29, 31)
 LIGHT_INK = (255, 255, 255)
@@ -37,14 +40,14 @@ TEXT_COLOR = (240, 244, 248)
 MUTED_COLOR = (150, 170, 185)
 
 
-def food_colors(estimate: DishEstimate) -> dict[str, tuple[int, int, int]]:
-    """Return the colour each food is drawn in, in the order of the Estimate's foods."""
+def food_colors(estimate: DishEstimate) -> dict[str, Color]:
+    """Return the color each food is drawn in, in the order of the Estimate's foods."""
     names = [food.label.name for food in estimate.foods]
     return {name: PALETTE[i % len(PALETTE)] for i, name in enumerate(names)}
 
 
-def marker_ink(color: tuple[int, int, int]) -> tuple[int, int, int]:
-    """Return the ink, dark or light, that reads better on a marker of this colour."""
+def marker_ink(color: Color) -> Color:
+    """Return the ink, dark or light, that reads better on a marker of this color."""
     red, green, blue = (
         value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
         for value in (channel / 255 for channel in color)
@@ -63,7 +66,7 @@ def render_breakdown(
     """Return the View with numbered Food Masks and a panel of grams and calories per food.
 
     Without the panel it is the View alone, for a page that lists the foods itself: a food's
-    number is its place in the Estimate and its colour the one food_colors gives.
+    number is its place in the Estimate and its color the one food_colors gives.
     """
     image = np.asarray(Image.open(image_path).convert("RGB"), dtype=np.float32)
     colors = food_colors(estimate)
@@ -80,19 +83,26 @@ def render_breakdown(
 
     photo = Image.fromarray(image.astype(np.uint8))
     if not panel:
-        radius = photo.height // LONE_MARKER_SHARE
+        radius = photo.height // HEIGHT_OVER_LONE_RADIUS
         _draw_markers(ImageDraw.Draw(photo), food_masks, names, colors, radius)
         return photo
     canvas = Image.new("RGB", (photo.width + PANEL_WIDTH, photo.height), PANEL_COLOR)
     canvas.paste(photo, (0, 0))
     draw = ImageDraw.Draw(canvas)
-    _draw_markers(draw, food_masks, names, colors, photo.height // MARKER_SHARE)
+    _draw_markers(draw, food_masks, names, colors, photo.height // HEIGHT_OVER_RADIUS)
     _draw_panel(draw, photo.width, photo.height, estimate, colors)
     return canvas
 
 
-def _draw_markers(draw, food_masks, names, colors, radius: int) -> None:
-    radius = max(12, radius)
+def _draw_markers(
+    draw: ImageDraw.ImageDraw,
+    food_masks: Mapping[str, np.ndarray],
+    names: Sequence[str],
+    colors: Mapping[str, Color],
+    radius: int,
+) -> None:
+    """Number each food at the center of its largest region."""
+    radius = max(MIN_RADIUS_PX, radius)
     font = ImageFont.load_default(size=radius)
     for number, name in enumerate(names, start=1):
         mask = food_masks.get(name)
@@ -106,7 +116,13 @@ def _draw_markers(draw, food_masks, names, colors, radius: int) -> None:
         draw.text((column, row), str(number), fill=marker_ink(colors[name]), font=font, anchor="mm")
 
 
-def _draw_panel(draw, left: int, height: int, estimate: DishEstimate, colors) -> None:
+def _draw_panel(
+    draw: ImageDraw.ImageDraw,
+    left: int,
+    height: int,
+    estimate: DishEstimate,
+    colors: Mapping[str, Color],
+) -> None:
     title = ImageFont.load_default(size=32)
     body = ImageFont.load_default(size=20)
     total = ImageFont.load_default(size=30)

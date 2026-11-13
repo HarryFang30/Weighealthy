@@ -32,6 +32,22 @@ Unit tests replace every model with a fake, so they run without a GPU.
 
 Use the terms defined in [GLOSSARY.md](GLOSSARY.md) in code and documentation.
 
+## Documentation
+
+Write in plain English and state what was measured. Each kind of content has one home:
+
+| Content | Home |
+|---|---|
+| What the project does and how to use it | [README.md](README.md) |
+| A reported number | [docs/results.md](docs/results.md), with the commands in [docs/experiments.md](docs/experiments.md) |
+| A decision and the measurements behind it | A new record in [docs/adr](docs/adr/README.md), added to its index |
+| A user-visible change | `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) |
+| A new term | [GLOSSARY.md](GLOSSARY.md) |
+
+## Experiments
+
+Make every choice on validation or calibration data. Score a test split only after the choices are fixed, and add each use to the table in [docs/results.md](docs/results.md#how-the-test-data-was-used).
+
 ## Releases
 
 Versions follow [Semantic Versioning](https://semver.org/). A release branch, `chore/release-X.Y.Z`,

@@ -6,9 +6,8 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from weighealthy.domain import Dish, ViewKind
+from weighealthy.domain import UNKNOWN, Dish, ViewKind
 from weighealthy.pipeline.pipeline import PipelineResult
-from weighealthy.recognition.vocabulary import UNKNOWN
 from weighealthy.viz.overlay import render_breakdown
 
 BREAKDOWN_FILE = "breakdown.png"

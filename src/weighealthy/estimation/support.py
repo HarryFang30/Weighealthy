@@ -16,6 +16,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from weighealthy.domain import DishError
+from weighealthy.reconstruction.geometry import MAD_TO_SIGMA
 
 MIN_FRAME_POINTS = 100
 PLANE_TOLERANCE_M = 0.004
@@ -101,7 +102,7 @@ def fit_support_surface(
     for _ in range(TRIM_ROUNDS):
         coefficients, *_ = np.linalg.lstsq(design[keep], z[keep], rcond=None)
         residuals = z - design @ coefficients
-        spread = np.median(np.abs(residuals[keep])) * 1.4826
+        spread = np.median(np.abs(residuals[keep])) * MAD_TO_SIGMA
         keep = np.abs(residuals) <= TRIM_DEVIATIONS * max(spread, 1e-4)
     return SupportSurface(coefficients, float(z[keep].min()), float(z[keep].max()))
 

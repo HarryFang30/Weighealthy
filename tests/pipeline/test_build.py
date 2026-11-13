@@ -9,7 +9,7 @@ from fakes import FakeReconstructor, FakeSegmenter
 from synthetic import top_down_scene
 from weighealthy.domain import Dish, View, ViewKind
 from weighealthy.estimation.food_table import FoodTable
-from weighealthy.pipeline.build import build_pipeline
+from weighealthy.pipeline.build import build_anchor, build_pipeline
 from weighealthy.pipeline.config import (
     DirectConfig,
     EstimationConfig,
@@ -91,6 +91,14 @@ def test_the_configured_split_reaches_the_segmenter_and_its_cache_key(loaded, mo
     build_pipeline(config, "cpu", food_names=["rice"])
 
     assert built[0][-1] == "softnorm"
+
+
+@pytest.mark.parametrize(
+    ("anchor", "setting"), [("rig", "meters_per_unit"), ("camera_height", "camera_height_m")]
+)
+def test_an_anchor_without_its_setting_is_refused_before_any_dish_runs(anchor, setting):
+    with pytest.raises(ValueError, match=setting):
+        build_anchor(ScaleConfig(anchor=anchor))
 
 
 def test_the_default_split_keeps_the_cache_keys_from_before_the_option():

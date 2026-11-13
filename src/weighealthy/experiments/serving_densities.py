@@ -20,8 +20,8 @@ from pathlib import Path
 from statistics import mean, median
 
 from weighealthy.data.captures import WeighedFood
-from weighealthy.domain import DishEstimate
-from weighealthy.estimation.food_table import UNKNOWN, FoodTable
+from weighealthy.domain import UNKNOWN, DishEstimate
+from weighealthy.estimation.food_table import FoodTable
 from weighealthy.experiments.calibration import DENSITY_RANGE, MIN_VOLUME_ML
 
 # Meat, the densest of common foods, is about 1.1 g/ml. A fitted density well above that says
@@ -44,7 +44,7 @@ class WeighedServing:
 
     @property
     def density(self) -> float | None:
-        """Grams per millilitre of measured Food Volume, or None when none was measured."""
+        """Grams per milliliter of measured Food Volume, or None when none was measured."""
         return self.grams / self.volume_ml if self.volume_ml >= MIN_VOLUME_ML else None
 
 

@@ -7,7 +7,6 @@ the official video predictor and has no Transformers integration; see docs/adr/0
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal
 
 import numpy as np
 import torch
@@ -16,6 +15,7 @@ from transformers import Sam3Model, Sam3Processor
 
 from weighealthy.domain import View, ViewMasks
 from weighealthy.segmentation.base import (
+    SplitRule,
     fit_prompt,
     food_masks_in_region,
     merge_instances,
@@ -30,11 +30,9 @@ CARD_PROMPT = "credit card"
 # onto Nutrition5k's table scored 0.16 to 0.63. The card anchor rejects a detection of the wrong
 # shape.
 CARD_MIN_SCORE = 0.1
+# The "text" split detects each name down to this score. Below the segmenter's threshold, a
+# detection counts only inside the food region.
 WEAK_NAME_SCORE = 0.25
-# How the food region is divided among the names: "text" keeps each name's detections above
-# WEAK_NAME_SCORE and gives the rest to the nearest one; "softnorm" gives each pixel to the name
-# with the most evidence there, scaled to that name's peak. See docs/adr/0014.
-SplitRule = Literal["text", "softnorm"]
 
 
 class Sam3Segmenter:

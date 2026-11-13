@@ -9,15 +9,14 @@ import json
 from collections.abc import Iterable, Sequence
 
 from weighealthy.domain import View
-from weighealthy.recognition.base import RecognitionError
+from weighealthy.recognition.base import RecognitionError, clean_names
 
 
 class GivenFoods:
     """A Recognizer that answers with the names it was given, cleaned like a model's answer."""
 
     def __init__(self, names: Iterable[str]) -> None:
-        cleaned = (name.strip().lower() for name in names)
-        self.names = list(dict.fromkeys(name for name in cleaned if name))
+        self.names = clean_names(names)
         if not self.names:
             raise ValueError("Give at least one food name.")
 

@@ -9,10 +9,10 @@ from weighealthy.data.nutrition5k import (
     SENSOR_FOCAL_PX,
     Nutrition5k,
     OfficialSplit,
-    ViewSetSpec,
     load_sensor_depth,
     side_views_upside_down,
 )
+from weighealthy.domain import ViewSetSpec
 
 
 def test_load_sensor_depth_converts_units_and_drops_outliers(tmp_path):

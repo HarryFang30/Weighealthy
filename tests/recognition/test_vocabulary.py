@@ -1,6 +1,7 @@
 import pytest
 
-from weighealthy.recognition.vocabulary import UNKNOWN, Vocabulary
+from weighealthy.domain import UNKNOWN
+from weighealthy.recognition.vocabulary import Vocabulary
 
 NAMES = [
     "bell peppers",

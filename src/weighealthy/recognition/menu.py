@@ -17,7 +17,7 @@ from typing import Protocol
 import yaml
 from rapidfuzz import fuzz, process
 
-from weighealthy.domain import View
+from weighealthy.domain import UNKNOWN, View
 from weighealthy.recognition.base import parse_food_list, select_views
 
 MENU_PROMPT = """\
@@ -29,7 +29,7 @@ Answer only with JSON in this form: {{"foods": ["menu name", "menu name"]}}"""
 # An answer at least this close to a Menu Item names that item; anything further is dropped.
 MENU_MATCH_SCORE = 85
 # Food groups no one sees as a food of its own on a plate.
-INVISIBLE_GROUPS = frozenset({"oils_fats", "sauces", "seasonings", "beverages", "unknown"})
+INVISIBLE_GROUPS = frozenset({"oils_fats", "sauces", "seasonings", "beverages", UNKNOWN})
 
 
 class Chat(Protocol):

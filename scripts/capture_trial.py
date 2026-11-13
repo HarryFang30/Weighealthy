@@ -20,16 +20,11 @@ import numpy as np
 
 from weighealthy.data.captures import load_capture, load_weighed_foods
 from weighealthy.domain import DishError
-from weighealthy.estimation.food_table import FoodTable
-from weighealthy.pipeline import Pipeline, PipelineConfig, PipelineResult
-from weighealthy.pipeline.build import build_anchor
-from weighealthy.pipeline.cache import StageCache
-from weighealthy.recognition.given import GivenFoods
-from weighealthy.reconstruction import build_reconstructor
-from weighealthy.reconstruction.focal import KnownFocalLength
-from weighealthy.reconstruction.geometry import resample_to_view
-from weighealthy.segmentation.sam3 import Sam3Segmenter
+from weighealthy.pipeline import PipelineConfig, PipelineResult
+from weighealthy.pipeline.build import build_pipeline
+from weighealthy.reconstruction.geometry import reliable_pixels, resample_to_view
 
+REPO = Path(__file__).resolve().parents[1]
 TOP_VIEW = "top"
 CLOSE_G = 20.0
 
@@ -41,61 +36,23 @@ def kept_share(result: PipelineResult, quantile: float) -> float | None:
         return None
     view = result.reconstruction.view(TOP_VIEW)
     food = np.any([resample_to_view(mask, view) for mask in masks.foods.values()], axis=0)
-    kept = (view.confidence >= np.quantile(view.confidence, quantile)) & (view.confidence > 0)
-    return float(kept[food].mean())
+    return float(reliable_pixels(view, quantile)[food].mean())
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--captures", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--config", type=Path, default=Path("configs/capture_mcard.yaml"))
-    parser.add_argument("--quantiles", default="0,0.05,0.1,0.25,0.5")
-    parser.add_argument("--skip", action="append", default=[], help="A Dish ID to leave out.")
-    parser.add_argument("--device", default="cuda")
-    args = parser.parse_args()
-
+def measure(args: argparse.Namespace, quantiles: list[float]) -> list[dict]:
+    """Measure each Dish at each quantile, writing one row per pair as it is found."""
     config = PipelineConfig.from_yaml(args.config)
-    quantiles = [float(value) for value in args.quantiles.split(",")]
     foods = load_weighed_foods(args.captures)
-    segmenter = Sam3Segmenter(
-        config.segmenter.model, args.device, config.segmenter.threshold, config.segmenter.split
-    )
-    reconstructor = build_reconstructor(
-        config.reconstructor.name, config.reconstructor.model, args.device
-    )
-    if config.reconstructor.known_focal_length:
-        reconstructor = KnownFocalLength(reconstructor)
-    anchor = build_anchor(config.scale)
-    table = FoodTable.load(config.estimation.densities)
-    cache = StageCache(args.out / "cache")
+    loaded = build_pipeline(config, args.device, cache_dir=args.out / "cache", recognize=False)
 
     rows = []
-    args.out.mkdir(parents=True, exist_ok=True)
     with open(args.out / "rows.jsonl", "w") as handle:
         for dish_id, weighed in foods.items():
             if dish_id in args.skip:
                 continue
-            dish = load_capture(
-                args.captures / dish_id,
-                include_top_down=config.views.top_down,
-                include_side=config.views.side_count != 0,
-            )
-            given = GivenFoods(name for food in weighed for name in food.names)
+            dish = load_capture(args.captures / dish_id, config.views.spec())
+            named = loaded.with_foods(name for food in weighed for name in food.names)
             for quantile in quantiles:
-                pipeline = Pipeline(
-                    recognizer=given,
-                    segmenter=segmenter,
-                    reconstructor=reconstructor,
-                    anchor=anchor,
-                    table=table,
-                    cell_size_m=config.estimation.cell_size_m,
-                    confidence_quantile=quantile,
-                    find_card=config.scale.anchor == "card",
-                    cache=cache,
-                    recognizer_key=given.cache_key,
-                    segmenter_key=config.segmenter.cache_key(),
-                )
                 row = {
                     "dish_id": dish_id,
                     "set": weighed[0].set,
@@ -107,7 +64,7 @@ def main() -> None:
                     "foods": [],
                 }
                 try:
-                    result = pipeline.run(dish)
+                    result = named.with_confidence_quantile(quantile).run(dish)
                 except DishError as error:
                     row["error"] = repr(error)
                 else:
@@ -131,7 +88,11 @@ def main() -> None:
                 handle.write(json.dumps(row) + "\n")
                 handle.flush()
             print(dish_id, [round(r["mass_g"]) for r in rows[-len(quantiles) :]], flush=True)
+    return rows
 
+
+def report(rows: list[dict], quantiles: list[float]) -> None:
+    """Print the mass error per set and quantile, then each food at the first quantile."""
     header = ("set", "quantile", "Dishes", "MAE g", "bias g", "median", "within 20 g", "food kept")
     print(
         "\n" + f"{header[0]:12} " + " ".join(f"{name:>{max(len(name), 6)}}" for name in header[1:])
@@ -159,7 +120,21 @@ def main() -> None:
                 f"{row['dish_id'][:46]:46} {food['food'][:24]:24} {food['volume_ml']:5.0f} "
                 f"{density:5.2f} {food['mass_g']:5.0f} {food['true_g']:6.1f}"
             )
-    print("TRIAL_DONE")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--captures", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=REPO / "configs" / "capture_mcard.yaml")
+    parser.add_argument("--quantiles", default="0,0.05,0.1,0.25,0.5")
+    parser.add_argument("--skip", action="append", default=[], help="A Dish ID to leave out.")
+    parser.add_argument("--device", default="cuda")
+    args = parser.parse_args()
+
+    quantiles = [float(value) for value in args.quantiles.split(",")]
+    args.out.mkdir(parents=True, exist_ok=True)
+    report(measure(args, quantiles), quantiles)
 
 
 if __name__ == "__main__":

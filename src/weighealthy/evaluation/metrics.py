@@ -13,23 +13,15 @@ import numpy as np
 import pandas as pd
 
 from weighealthy.data.nutrition5k import DishLabel
+from weighealthy.domain import TOTAL_FIELDS, UNKNOWN
 
-METRIC_FIELDS = ("mass_g", "energy_kcal", "fat_g", "carb_g", "protein_g")
 BOOTSTRAP_SAMPLES = 2000
-UNKNOWN_GROUP = "unknown"
 
 
 def truth_frame(labels: Mapping[str, DishLabel], dish_ids: Iterable[str]) -> pd.DataFrame:
     """Return ground-truth totals indexed by dish_id."""
     rows = [
-        {
-            "dish_id": dish_id,
-            "mass_g": labels[dish_id].mass_g,
-            "energy_kcal": labels[dish_id].energy_kcal,
-            "fat_g": labels[dish_id].fat_g,
-            "carb_g": labels[dish_id].carb_g,
-            "protein_g": labels[dish_id].protein_g,
-        }
+        {"dish_id": dish_id, **{field: getattr(labels[dish_id], field) for field in TOTAL_FIELDS}}
         for dish_id in dish_ids
     ]
     return pd.DataFrame(rows).set_index("dish_id")
@@ -39,7 +31,7 @@ def error_metrics(predicted: pd.DataFrame, truth: pd.DataFrame) -> dict[str, flo
     """Return MAE and MAE% per field over the Dishes present in both frames."""
     shared = predicted.index.intersection(truth.index)
     metrics: dict[str, float] = {"dishes": float(len(shared))}
-    for field in METRIC_FIELDS:
+    for field in TOTAL_FIELDS:
         if field not in predicted or field not in truth:
             continue
         errors = (predicted.loc[shared, field] - truth.loc[shared, field]).abs()
@@ -141,7 +133,7 @@ def _split_error(
     for masses in (estimated, true):
         sums: dict[str, float] = defaultdict(float)
         for entry, grams in masses.items():
-            sums[groups.get(entry, UNKNOWN_GROUP)] += grams
+            sums[groups.get(entry, UNKNOWN)] += grams
         by_group.append(sums)
     return split_error(*by_group)
 

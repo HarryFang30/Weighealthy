@@ -1,4 +1,4 @@
-"""Camera geometry helpers shared by the reconstruction models."""
+"""Geometry helpers shared by the reconstruction models and the stages that read their output."""
 
 from __future__ import annotations
 
@@ -8,6 +8,9 @@ import numpy as np
 
 from weighealthy.domain import ReconstructedView, Reconstruction, View
 from weighealthy.reconstruction.images import CropBox
+
+# A normal sample's standard deviation is its median absolute deviation times this.
+MAD_TO_SIGMA = 1.4826
 
 
 def invert_pose(camera_from_world: np.ndarray) -> np.ndarray:
@@ -72,6 +75,14 @@ def from_depth_maps(
             )
         )
     return Reconstruction(views=tuple(reconstructed), is_metric=is_metric)
+
+
+def reliable_pixels(view: ReconstructedView, quantile: float) -> np.ndarray:
+    """Mask the pixels at or above this quantile of the View's confidence.
+
+    Zero confidence marks a pixel with no reading, as from a depth sensor, and never counts.
+    """
+    return (view.confidence >= np.quantile(view.confidence, quantile)) & (view.confidence > 0)
 
 
 def resample_to_view(image: np.ndarray, view: ReconstructedView) -> np.ndarray:

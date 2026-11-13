@@ -11,9 +11,9 @@ from collections.abc import Mapping
 import numpy as np
 from scipy import ndimage
 
-from weighealthy.domain import DishError, Reconstruction, ViewMasks
+from weighealthy.domain import DishError, ReconstructedView, Reconstruction, ViewMasks
 from weighealthy.estimation.support import fit_dish_frame
-from weighealthy.reconstruction.geometry import resample_to_view
+from weighealthy.reconstruction.geometry import reliable_pixels, resample_to_view
 from weighealthy.scale.base import ScaleError
 
 CLEARANCE_PIXELS = 10
@@ -41,13 +41,10 @@ class CameraHeightAnchor:
         return self._height_m / float(np.median(heights))
 
 
-def _table_points(view, view_masks: ViewMasks) -> np.ndarray:
+def _table_points(view: ReconstructedView, view_masks: ViewMasks) -> np.ndarray:
     covered = np.zeros(view.depth.shape, dtype=bool)
     for mask in [*view_masks.foods.values(), view_masks.vessel]:
         if mask is not None:
             covered |= resample_to_view(mask, view)
     clear = ~ndimage.binary_dilation(covered, iterations=CLEARANCE_PIXELS)
-    reliable = (view.confidence >= np.quantile(view.confidence, CONFIDENCE_QUANTILE)) & (
-        view.confidence > 0
-    )
-    return view.points[clear & reliable]
+    return view.points[clear & reliable_pixels(view, CONFIDENCE_QUANTILE)]

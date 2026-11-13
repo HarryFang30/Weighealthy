@@ -11,11 +11,10 @@ from typer.testing import CliRunner
 
 from sample_datasets import write_omnifood8k
 from weighealthy.cli import app
-from weighealthy.domain import DishEstimate, FoodEstimate, FoodLabel, ViewMasks
+from weighealthy.domain import UNKNOWN, DishEstimate, FoodEstimate, FoodLabel, ViewMasks
 from weighealthy.experiments.calibration import Calibration
 from weighealthy.pipeline.build import build_anchor
 from weighealthy.pipeline.pipeline import PipelineResult
-from weighealthy.recognition.vocabulary import UNKNOWN
 from weighealthy.scale import CardAnchor, FallbackAnchor, ScaleError
 
 runner = CliRunner()
@@ -152,7 +151,6 @@ def test_estimate_takes_given_foods_and_lists_each_food(tmp_path, monkeypatch):
                 labels=(rice.label, egg.label, FoodLabel("scallions", "scallions")),
                 masks={"top": ViewMasks(foods={"white rice": mask, "century egg": mask})},
                 reconstruction=None,
-                meters_per_unit=1.0,
             )
 
     def build(config, device, cache_dir=None, food_names=None, densities=None):
@@ -245,6 +243,31 @@ def test_serve_keeps_one_pipeline_behind_the_web_page(tmp_path, monkeypatch):
     assert seen["densities"] == {"french fries": 0.47}
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["estimate", "--capture", "lunch", "--output", "out"],
+        ["serve", "--output", "out"],
+        ["fit-densities", "--captures", "captures", "--output", "densities.json"],
+        ["run", "--output", "out"],
+    ],
+)
+def test_a_configuration_no_pipeline_can_be_built_from_ends_the_command(
+    tmp_path, monkeypatch, command
+):
+    def refuse(*args, **options):
+        raise ValueError("The rig anchor needs meters_per_unit.")
+
+    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", refuse)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "captures").mkdir()
+    (tmp_path / "captures" / "foods.csv").write_text("dish_id,food,grams,names\n")
+    result = runner.invoke(app, [*command, "--config", str(CONFIGS / "capture_mcard.yaml")])
+
+    assert result.exit_code == 2
+    assert "The rig anchor needs meters_per_unit." in result.output
+
+
 def test_fit_densities_weighs_each_food_against_its_measured_volume(tmp_path, monkeypatch):
     volumes = {
         "fries_1": {"french fries": 150.0},
@@ -265,7 +288,7 @@ def test_fit_densities_weighs_each_food_against_its_measured_volume(tmp_path, mo
                 FoodEstimate(FoodLabel(name, name), volumes[dish.id][name], 1.0, 0.0, 0.0, 0.0, 0.0)
                 for name in self.names
             )
-            return PipelineResult(DishEstimate(dish.id, foods), (), {}, None, 1.0)
+            return PipelineResult(DishEstimate(dish.id, foods), (), {}, None)
 
     class Loaded:
         def with_foods(self, names):
@@ -325,7 +348,7 @@ def test_fit_densities_stops_when_no_food_gives_a_density(tmp_path, monkeypatch)
             return self
 
         def run(self, dish):
-            return PipelineResult(DishEstimate(dish.id, ()), (), {}, None, 1.0)
+            return PipelineResult(DishEstimate(dish.id, ()), (), {}, None)
 
     monkeypatch.setattr(
         "weighealthy.pipeline.build.build_pipeline", lambda *args, **kwargs: Unmeasured()
@@ -401,7 +424,9 @@ def test_run_and_evaluate_an_omnifood8k_dish_list(tmp_path, monkeypatch):
             return DishEstimate(dish.id, (food,))
 
     estimator = Rice()
-    monkeypatch.setattr("weighealthy.pipeline.build.build_pipeline", lambda *args: estimator)
+    monkeypatch.setattr(
+        "weighealthy.pipeline.build.build_pipeline", lambda *args, **options: estimator
+    )
     root = write_omnifood8k(tmp_path / "omnifood8k")
     (tmp_path / "dishes.txt").write_text("omnifood8k_80\n")
     run_dir = tmp_path / "run"

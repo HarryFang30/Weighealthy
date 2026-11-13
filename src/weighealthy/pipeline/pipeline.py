@@ -23,13 +23,13 @@ from weighealthy.domain import (
 )
 from weighealthy.estimation.food_table import FoodTable
 from weighealthy.estimation.nutrition import estimate_dish
-from weighealthy.estimation.points import collect_points
+from weighealthy.estimation.points import CONFIDENCE_QUANTILE, collect_points
 from weighealthy.estimation.support import (
     fit_dish_frame,
     fit_support_surface,
     settle_under_food,
 )
-from weighealthy.estimation.volume import integrate_food_volumes
+from weighealthy.estimation.volume import CELL_SIZE_M, integrate_food_volumes
 from weighealthy.pipeline.cache import NoCache, StageCache, stage_key
 from weighealthy.recognition.base import DirectEstimator, RecognitionError, Recognizer
 from weighealthy.recognition.given import GivenFoods
@@ -51,7 +51,6 @@ class PipelineResult:
     labels: tuple[FoodLabel, ...]
     masks: dict[str, ViewMasks]
     reconstruction: Reconstruction
-    meters_per_unit: float
 
 
 class Pipeline:
@@ -62,8 +61,8 @@ class Pipeline:
         reconstructor: Reconstructor,
         anchor: ScaleAnchor,
         table: FoodTable,
-        cell_size_m: float = 0.002,
-        confidence_quantile: float = 0.25,
+        cell_size_m: float = CELL_SIZE_M,
+        confidence_quantile: float = CONFIDENCE_QUANTILE,
         find_card: bool = False,
         cache: StageCache | NoCache | None = None,
         recognizer_key: str = "",
@@ -93,6 +92,12 @@ class Pipeline:
         named._recognizer = given
         named._recognizer_key = given.cache_key
         return named
+
+    def with_confidence_quantile(self, quantile: float) -> Pipeline:
+        """Return a pipeline that keeps the points from this quantile up, on the same models."""
+        filtered = copy.copy(self)
+        filtered._confidence_quantile = quantile
+        return filtered
 
     def estimate(self, dish: Dish) -> DishEstimate:
         return self.run(dish).estimate
@@ -145,7 +150,6 @@ class Pipeline:
             labels=labels,
             masks=masks,
             reconstruction=reconstruction,
-            meters_per_unit=meters_per_unit,
         )
 
     def _ask_direct(self, dish: Dish) -> DirectEstimate | None:

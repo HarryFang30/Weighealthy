@@ -32,6 +32,8 @@ def build_anchor(config: ScaleConfig) -> ScaleAnchor:
         return CardAnchor()
     if config.anchor == "metric":
         return ModelMetricAnchor(config.metric_correction)
+    if config.meters_per_unit is None:
+        raise ValueError("The rig anchor needs meters_per_unit.")
     return RigAnchor(config.meters_per_unit)
 
 

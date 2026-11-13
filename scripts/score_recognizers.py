@@ -8,7 +8,7 @@ configs/omnifood8k_validation.txt, or the test split in a run over it. A Dish wh
 failed or named nothing counts as 0 g. Variants named split:names are also compared with the
 text split on the same names.
 
-    python scripts/score_recognizers.py --runs /workspace/runs/recognition/compare
+    python scripts/score_recognizers.py --runs runs/recognition/compare
 """
 
 from __future__ import annotations
@@ -32,8 +32,10 @@ from weighealthy.experiments.runner import load_records
 from weighealthy.recognition.menu import MenuItems
 from weighealthy.recognition.vocabulary import Vocabulary
 
-RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "/workspace/runs"))
-DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
+REPO = Path(__file__).resolve().parents[1]
+# Earlier runs and the datasets; see scripts/README.md.
+RUNS = Path(os.environ.get("WEIGHEALTHY_RUNS", "runs"))
+DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "data"))
 ORDER = ["free", "menu", "tuned", "instances", "tuned-instances", "truth"]
 MIN_DISH_ML = 10.0
 MIN_DISH_SAMPLES = 3
@@ -196,7 +198,8 @@ def main() -> None:
                 )
         frame = pd.DataFrame(frame)
         if dataset == "omnifood8k":
-            calibration = set(Path("configs/omnifood8k_calibration.txt").read_text().split())
+            listed = (REPO / "configs/omnifood8k_calibration.txt").read_text()
+            calibration = set(listed.split())
             frame["split"] = np.where(frame.dish_id.isin(calibration), "calibration", "validation")
             for variant in variants:
                 part = frame[(frame.variant == variant) & (frame.split == "calibration")]
@@ -273,7 +276,6 @@ def main() -> None:
         summary[dataset] = {"variants": table_rows, "dishes": int(frame.dish_id.nunique())}
         frame.to_csv(args.runs / f"{dataset}.scores.csv", index=False)
     (args.runs / "summary.json").write_text(json.dumps(summary, indent=1, default=str))
-    print("SCORE_DONE")
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -30,14 +31,13 @@ from scipy import ndimage
 from weighealthy.data.nutrition5k import (
     SENSOR_FOCAL_PX,
     Nutrition5k,
-    ViewSetSpec,
     load_sensor_depth,
 )
 from weighealthy.domain import View, ViewKind, ViewMasks
 from weighealthy.estimation.food_table import FoodTable
-from weighealthy.estimation.points import collect_points
+from weighealthy.estimation.points import CONFIDENCE_QUANTILE, collect_points
 from weighealthy.estimation.support import fit_dish_frame, fit_support_surface, settle_under_food
-from weighealthy.estimation.volume import integrate_food_volumes
+from weighealthy.estimation.volume import CELL_SIZE_M, integrate_food_volumes
 from weighealthy.experiments.calibration import Calibration
 from weighealthy.experiments.reconstruction_benchmark import compare_depth
 from weighealthy.pipeline.cache import StageCache, stage_key
@@ -65,7 +65,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     for name in ("data_root", "run_dir", "cache", "views_root", "densities", "output"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--models", type=Path, default=Path("/workspace/models"))
+    parser.add_argument(
+        "--models", type=Path, default=Path(os.environ.get("WEIGHEALTHY_MODELS", "models"))
+    )
     parser.add_argument("--limit", type=int, default=None)
     args = parser.parse_args()
 
@@ -84,7 +86,7 @@ def main() -> None:
     (args.output / "rows.jsonl").write_text("")
     rows, skipped = [], {}
     for dish_id in _finished_dishes(args.run_dir)[: args.limit]:
-        dish = dataset.dish(dish_id, ViewSetSpec(True, 8), args.views_root)
+        dish = dataset.dish(dish_id, config.views.spec(), args.views_root)
         view_ids = [view.id for view in dish.views]
         names = cache.food_names(dish_id, stage_key(model=keys[0], views=view_ids), _missing)
         masks = cache.masks(
@@ -109,7 +111,9 @@ def main() -> None:
 
         row = {"dish_id": dish_id, "truth_g": labels[dish_id].mass_g, "iou": _iou(found, truth)}
         reference = SensorDepthReconstructor().reconstruct([dish.views[0]])
-        _measure_into(row, "sensor", reference, {"top": masks["top"]}, 1.0, table, 0.25)
+        _measure_into(
+            row, "sensor", reference, {"top": masks["top"]}, 1.0, table, CONFIDENCE_QUANTILE
+        )
         with_card = masks | {"top": replace(masks["top"], card=found)}
         top_down = {view_id: ViewMasks(foods={}) for view_id in with_card} | {
             "top": with_card["top"]
@@ -121,7 +125,13 @@ def main() -> None:
         setups = {
             "omega9": (nine_views, views, with_card, with_card, quantile),
             "omega9top": (nine_views, views, with_card, top_down, quantile),
-            "vggt1": (vggt.reconstruct([pasted]), [pasted], top_down, top_down, 0.25),
+            "vggt1": (
+                vggt.reconstruct([pasted]),
+                [pasted],
+                top_down,
+                top_down,
+                CONFIDENCE_QUANTILE,
+            ),
         }
         for geometry, (reconstruction, used, anchor_masks, measured, level) in setups.items():
             width_truth, focal_ratio = _width_truth(reconstruction, sensor_depth)
@@ -291,7 +301,7 @@ def _measure_into(row, key, reconstruction, masks, meters_per_unit, table, quant
         row[f"{key}_error"] = repr(error)
         return
     vocabulary = Vocabulary(table.names)
-    cell = 0.002
+    cell = CELL_SIZE_M
     every = np.concatenate([found for found in local.values() if len(found)])
     _, counts = np.unique(
         np.floor(every[:, :2] / cell).astype(np.int64), axis=0, return_counts=True

@@ -5,7 +5,7 @@
 # With HF_ENDPOINT set to a mirror, your Hugging Face token stays local.
 set -euo pipefail
 
-: "${WEIGHEALTHY_MODELS:=/workspace/models}"
+: "${WEIGHEALTHY_MODELS:?Set WEIGHEALTHY_MODELS to the directory that holds the model weights.}"
 export HF_HUB_DISABLE_XET=1
 if [ -n "${HF_ENDPOINT:-}" ]; then
   export HF_HUB_DISABLE_IMPLICIT_TOKEN=1

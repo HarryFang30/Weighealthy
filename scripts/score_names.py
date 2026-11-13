@@ -23,7 +23,8 @@ from weighealthy.experiments.recognition import naming_score, plate_dishes
 from weighealthy.recognition.menu import MenuItems
 from weighealthy.recognition.vocabulary import Vocabulary
 
-DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "/workspace/datasets"))
+# The datasets; see scripts/README.md.
+DATA = Path(os.environ.get("WEIGHEALTHY_DATASETS", "data"))
 
 
 def main() -> None:

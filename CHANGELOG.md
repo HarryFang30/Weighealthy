@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-13
+
 ### Added
 
 #### Real captures and the demo
@@ -98,6 +100,7 @@ All notable changes to this project are documented here. The format follows
 - Visualization: teaser-style overlay and result panel.
 - Repository scaffold, tooling and continuous integration.
 
-[Unreleased]: https://github.com/HarryFang30/Weighealthy/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/HarryFang30/Weighealthy/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/HarryFang30/Weighealthy/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HarryFang30/Weighealthy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/HarryFang30/Weighealthy/releases/tag/v0.1.0

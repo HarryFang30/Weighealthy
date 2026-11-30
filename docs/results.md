@@ -29,7 +29,7 @@ Choices are made on validation or calibration data, and a test split is scored o
 
 | Test data | Uses | For |
 |---|---|---|
-| Nutrition5k test split, 401 Dishes | 2 | v0.1.0's configurations, then the Fused Estimate of v0.2.0 |
+| Nutrition5k test split, 401 Dishes | 3 | v0.1.0's configurations, then the Fused Estimate of v0.2.0, then the chat baselines on 50 of its Dishes, which changed no choice ([ADR 0017](adr/0017-ask-chat-baselines-through-codex-and-the-api.md)) |
 | OmniFood8K test split | 2 | The recognizers' naming ([ADR 0013](adr/0013-name-foods-from-a-menu.md)), then the split between foods ([ADR 0014](adr/0014-split-the-food-region-by-scaled-evidence.md)) |
 | Food_Calibration_Test, 13 test plates | 2 | The points kept, chosen on its calibration foods, with a Support Surface study that changed nothing ([ADR 0015](adr/0015-keep-every-point-of-a-captured-photo.md)), then the density fit, each plate scored without itself ([ADR 0016](adr/0016-fit-a-setups-densities-from-weighed-servings.md)) |
 
@@ -74,7 +74,24 @@ Paired bootstrap comparisons:
 - Nine photos beat the Top-down View alone, with a mass error 17.4 g lower (95% CI 10.8 to 23.5) and an energy error 12.8 kcal lower (0.9 to 23.9). So the pipeline uses nine photos.
 - Against Qwen's direct answer from the Top-down View, the pipeline's mass error is 6.5 g lower (95% CI -1.0 to 13.9), which is not a clear difference, and its energy error is 24.0 kcal higher (10.7 to 37.5).
 
-Validation chose VGGT-Omega for nine photos: with calibration, its mass error was 67.5 g, against 83.9 g for VGGT-1B with the same photos and 85.5 g for VGGT-1B with the Top-down View alone; see [ADR 0001](adr/0001-select-reconstruction-models-by-benchmark.md). The hand-run Claude and ChatGPT baselines use 50 of the test Dishes; see [experiments.md](experiments.md#baselines).
+Validation chose VGGT-Omega for nine photos: with calibration, its mass error was 67.5 g, against 83.9 g for VGGT-1B with the same photos and 85.5 g for VGGT-1B with the Top-down View alone; see [ADR 0001](adr/0001-select-reconstruction-models-by-benchmark.md).
+
+### Chat models on 50 test Dishes
+
+The baseline kit holds 50 test Dishes, sampled across energy quartiles, with mean true values of 200 g and 248 kcal. Each chat got the kit's prompt and either the Top-down View or all nine photos. ChatGPT was asked through the Codex CLI on a ChatGPT plan, where the newest model offered is `gpt-6-astra`, and Claude through the API, both at effort `high`; see [ADR 0017](adr/0017-ask-chat-baselines-through-codex-and-the-api.md).
+
+| Method | Photos | Mass | Energy |
+|---|---|---|---|
+| Pipeline fused with the Direct Estimate | Top-down and 8 side | **49.8 g (24.9%)** | 74.2 kcal (29.9%) |
+| Claude Opus 5.5 | Top-down and 8 side | 51.1 g (25.6%) | **68.6 kcal (27.7%)** |
+| Claude Opus 5.5 | Top-down | 54.5 g (27.2%) | 76.9 kcal (31.1%) |
+| Claude Sonnet 5.5 | Top-down | 60.9 g (30.4%) | 71.2 kcal (28.7%) |
+| ChatGPT, gpt-6-astra | Top-down and 8 side | 62.8 g (31.4%) | 91.7 kcal (37.0%) |
+| Claude Sonnet 5.5 | Top-down and 8 side | 63.8 g (31.9%) | 84.0 kcal (33.9%) |
+| ChatGPT, gpt-6-astra | Top-down | 66.8 g (33.4%) | 85.4 kcal (34.5%) |
+| Pipeline | Top-down | 94.1 g (47.1%) | 147.8 kcal (59.6%) |
+
+No chat model differs clearly from the Fused Estimate. Against it, Claude Opus 5.5 with nine photos is +1.4 g (95% CI -15.7 to +17.0) and -5.6 kcal (-31.2 to +18.2), and the closest to a clear difference is ChatGPT from the Top-down View, +17.0 g (-0.8 to +33.1). More photos changed the chat models' mass error by less than 5 g either way. ADR 0017 lists every comparison.
 
 ### Since v0.2.0, on the validation split
 

@@ -35,5 +35,6 @@ Each record states one decision, what was measured to make it, and what it costs
 
 | Record | Decision |
 |---|---|
-| [0003](0003-baselines-run-by-hand.md) | Claude and ChatGPT baselines are run by hand through their chat products. |
+| [0003](0003-baselines-run-by-hand.md) | Claude and ChatGPT baselines are run by hand through their chat products. Replaced by 0017. |
 | [0006](0006-fuse-the-measured-totals-with-the-direct-estimate.md) | On Nutrition5k the calibration weighs the measured totals against the Direct Estimate. |
+| [0017](0017-ask-chat-baselines-through-codex-and-the-api.md) | ChatGPT is asked through the Codex CLI on a ChatGPT plan, and Claude through the API. |

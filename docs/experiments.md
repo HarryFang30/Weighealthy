@@ -68,16 +68,22 @@ weighealthy evaluate --run-dir runs/omnifood8k --omnifood8k $OMNIFOOD8K \
 
 ## Baselines
 
-Claude and ChatGPT are run by hand; see [ADR 0003](adr/0003-baselines-run-by-hand.md). Export a fixed sample of test Dishes, paste each Dish's images and `prompt.txt` into a chat, and record the answers in `results.csv`:
+Export a fixed sample of test Dishes, ask ChatGPT through the Codex CLI and Claude through the API, and score the answers against the pipeline on the same Dishes; see [ADR 0017](adr/0017-ask-chat-baselines-through-codex-and-the-api.md). The Claude rows need `pip install anthropic` and `ANTHROPIC_API_KEY`, and the ChatGPT rows `codex login` with a ChatGPT plan.
 
 ```bash
 weighealthy baseline export --output runs/baseline_kit --dishes 50
+python scripts/ask_chat_baselines.py --kit runs/baseline_kit --service chatgpt
+python scripts/ask_chat_baselines.py --kit runs/baseline_kit --service claude --model claude-sonnet-5-5
+python scripts/ask_chat_baselines.py --kit runs/baseline_kit --service claude --model claude-opus-5-5 \
+    --label claude-opus
 weighealthy baseline evaluate --results runs/baseline_kit/results.csv \
     --compare-run runs/nutrition5k/multi_view_omega_fused_test \
     --calibration runs/nutrition5k/multi_view_omega_fused_fit/calibration.json \
     --compare-run runs/nutrition5k/single_view_test \
     --calibration runs/nutrition5k/single_view_fit/calibration.json
 ```
+
+`evaluate` prints the error table, then each baseline minus the first `--compare-run` with a paired bootstrap interval. Each chat answer is kept under `runs/baseline_kit/raw/`, so a stopped script resumes where it left off.
 
 The vision-language model's Direct Estimate can also be scored on its own, with no geometry:
 

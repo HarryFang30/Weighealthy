@@ -1,0 +1,54 @@
+% Ablation tables for the final report (CVPR template, needs \usepackage{booktabs} and \usepackage{multirow}).
+% Numbers and sources: report/ablation.md.
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    Configuration & Mass (g) & Energy (kcal) \\
+    \midrule
+    Top-down view only (VGGT-1B) & 88.6 & 141.3 \\
+    \quad + 8 side views (VGGT-Omega) & 71.3 & 128.5 \\
+    \quad + LAD calibration, 2014 Dishes & 63.8 & 120.1 \\
+    \quad + fusion with the direct estimate & \textbf{50.2} & \textbf{88.9} \\
+    \midrule
+    Qwen3.5-4B direct estimate only & 77.8 & 104.5 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Ablation on the Nutrition5k test split (401 Dishes), calibrated,
+    mean absolute error per Dish.
+    Adding side views lowers mass error by 17.4\,g (95\% CI 10.8--23.5) and
+    fusion by a further 13.6\,g (9.4--18.0), both by paired bootstrap.}
+  \label{tab:ablation}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}llc@{}}
+    \toprule
+    Setting & Variant & Mass (g) \\
+    \midrule
+    \multirow{4}{*}{\shortstack[l]{Oracle\\(N5k val, 215)}}
+      & VGGT-Omega, nine views & 65.5 \\
+      & \quad depth sensor instead & 65.7 \\
+      & predicted names$^\dagger$ & 50.9 \\
+      & \quad true names instead$^\dagger$ & 55.8 \\
+    \midrule
+    \multirow{4}{*}{\shortstack[l]{Phone + MCard\\(13 plates)}}
+      & one top-down photo & 102.0 \\
+      & five photos, confident half & 66.9 \\
+      & \quad + keep every point & 36.7 \\
+      & \quad + fitted densities (leave-out) & \textbf{24.9} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Top: replacing a stage by ground truth. Perfect depth does not
+    lower the error, and true names do not either, so the volume model and
+    segmentation limit accuracy. $^\dagger$A separate run with one reconstruction
+    per Dish and a true-size card. Bottom: real phone captures; the last step is
+    $-11.8$\,g with a 95\% interval of $-33.3$ to $+4.8$.}
+  \label{tab:oracle-capture}
+\end{table}

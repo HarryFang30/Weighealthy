@@ -1,0 +1,21 @@
+% Related Work for the CVPR-format final report. Citation keys are in references.bib.
+\section{Related Work}
+
+\paragraph{Food nutrition estimation.}
+Geometric methods reconstruct the food, measure its volume and convert it with a density table~\cite{meyers2015im2calories,dehais2017twoview}.
+They give a volume per food that can be checked, but need a scale reference and a careful capture~\cite{lo2020review}.
+Learned methods regress dish totals from pixels~\cite{thames2021nutrition5k,ma2024mfp3d,yu2026omnifood8k}.
+They are accurate in their training domain, but need many weighed dishes, give totals only, and do not carry over to new cameras or cuisines.
+
+\paragraph{3D reconstruction.}
+Monocular depth models~\cite{yang2024depthanything,bochkovskii2025depthpro} generalize widely, but one image leaves the hidden side and the scale of the food ambiguous.
+Structure from motion~\cite{schoenberger2016sfm} fails on a few close-range views of a plate, while feed-forward models~\cite{wang2024dust3r,wang2025vggt,wang2026pi3,lin2026da3,wang2026vggtomega} recover cameras and dense points from a few photos in one pass.
+They are benchmarked on rooms and streets, where millimeter errors do not matter; food height is made of such errors, so we compare them against Nutrition5k's depth sensor.
+
+\paragraph{Vision-language models.}
+General vision-language models can be asked for a dish's mass and calories directly~\cite{yin2025foodlmm,tanabe2025reasoning}.
+They know typical portions, but guess size from appearance and give no measurement to check.
+
+\paragraph{Our position.}
+We follow the geometric line with foundation models used without food-specific training: Qwen3.5~\cite{qwen2026qwen35} names the foods, SAM~3~\cite{carion2026sam3} outlines them, and VGGT-$\Omega$ reconstructs them, while a rig or a card fixes the scale.
+We fuse the measured totals with a vision-language model's estimate instead of choosing one, and compare the result with Claude and ChatGPT.

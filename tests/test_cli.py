@@ -591,6 +591,30 @@ def test_baseline_evaluate_scores_filled_rows(tmp_path):
     assert "claude_single" in result.output
 
 
+def test_baseline_evaluate_compares_each_baseline_with_the_first_run(tmp_path):
+    _write_labels(tmp_path)
+    _write_results(tmp_path / "results.csv")
+    _write_run(tmp_path / "multi", offset=0.0)
+
+    result = runner.invoke(
+        app,
+        [
+            "baseline",
+            "evaluate",
+            "--results",
+            str(tmp_path / "results.csv"),
+            "--root",
+            str(tmp_path),
+            "--compare-run",
+            str(tmp_path / "multi"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Each baseline minus multi" in result.output
+    assert "- claude_single: mass " in result.output
+
+
 def test_baseline_evaluate_needs_one_calibration_per_run(tmp_path):
     _write_labels(tmp_path)
     _write_results(tmp_path / "results.csv")

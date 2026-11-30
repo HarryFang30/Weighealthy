@@ -439,9 +439,13 @@ def baseline_evaluate(
         list[Path], typer.Option(help="One calibration per --compare-run, in the same order.")
     ] = (),
 ) -> None:
-    """Score hand-run baselines, and pipeline runs on the same Dishes."""
+    """Score chat baselines, and pipeline runs on the same Dishes.
+
+    With a pipeline run, each baseline is also compared with the first run by a paired bootstrap.
+    A negative difference favors the baseline.
+    """
     from weighealthy.baselines.manual_kit import load_results
-    from weighealthy.evaluation.metrics import error_metrics, metrics_table
+    from weighealthy.evaluation.metrics import error_metrics, metrics_table, paired_difference
     from weighealthy.experiments.runner import totals_frame
 
     if calibration and len(calibration) != len(compare_run):
@@ -453,10 +457,26 @@ def baseline_evaluate(
     truth = _truth(root, None, shared)
     rows = {name: error_metrics(frame, truth) for name, frame in frames.items()}
     calibrations = calibration or [None] * len(compare_run)
+    runs = {}
     for run_dir, run_calibration in zip(compare_run, calibrations, strict=True):
         frame = totals_frame(_load_run(run_dir, run_calibration))
-        rows[run_dir.name] = error_metrics(frame.loc[frame.index.intersection(shared)], truth)
+        runs[run_dir.name] = frame.loc[frame.index.intersection(shared)]
+        rows[run_dir.name] = error_metrics(runs[run_dir.name], truth)
     typer.echo(metrics_table(rows))
+
+    if not runs:
+        return
+    reference, reference_frame = next(iter(runs.items()))
+    typer.echo(f"\nEach baseline minus {reference}, 95% CI by paired bootstrap:")
+    for name, frame in frames.items():
+        parts = []
+        for field, unit in (("mass_g", "g"), ("energy_kcal", "kcal")):
+            result = paired_difference(frame, reference_frame, truth, field)
+            parts.append(
+                f"{result['difference']:+.1f} {unit} "
+                f"({result['ci_low']:+.1f} to {result['ci_high']:+.1f})"
+            )
+        typer.echo(f"- {name}: mass {parts[0]}, energy {parts[1]}")
 
 
 @baseline_app.command("vlm")

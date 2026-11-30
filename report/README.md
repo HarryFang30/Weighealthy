@@ -2,8 +2,8 @@
 
 Parts of the final report, written to paste into the CVPR template.
 
-- [related_work.tex](related_work.tex) is the Related Work section, about 480 words. Cut it to fit the two pages.
-- [references.bib](references.bib) holds its references.
+- [related_work.tex](related_work.tex) is the Related Work section, about 230 words.
+- [references.bib](references.bib) holds its references, and three more the slides table cites (MiDaS, Fang et al., Vinod and Zhu). BibTeX prints only the cited ones.
 
 ## Related methods compared
 

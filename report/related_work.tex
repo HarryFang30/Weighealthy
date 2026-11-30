@@ -2,27 +2,20 @@
 \section{Related Work}
 
 \paragraph{Food nutrition estimation.}
-Two lines of work estimate food portions from photographs.
-Geometric methods reconstruct the food and measure its volume, then convert volume to mass and energy with a density and nutrient table.
-Im2Calories~\cite{meyers2015im2calories} predicts depth from one image with a CNN, and Dehais~\etal~\cite{dehais2017twoview} reconstruct a dish from two photos scaled by a reference card.
-Their output is a volume per food that a person can check, but they need a scale reference, a density for each food, and in the multi-view case a careful capture~\cite{lo2020review,vinod2026pixels}.
-Learned methods regress mass and energy directly from pixels.
-Fang~\etal~\cite{fang2018gan} learn an image-to-energy map, Nutrition5k~\cite{thames2021nutrition5k} regresses dish totals from overhead RGB and depth, MFP3D~\cite{ma2024mfp3d} adds a point cloud predicted from one image, and OmniFood8K~\cite{yu2026omnifood8k} fuses RGB with predicted depth.
-These are accurate on the dataset they are trained on, but they need many weighed dishes, usually give only dish totals, and do not carry over to new cameras, plates or cuisines without retraining.
+Geometric methods reconstruct the food, measure its volume and convert it with a density table~\cite{meyers2015im2calories,dehais2017twoview}.
+They give a volume per food that can be checked, but need a scale reference and a careful capture~\cite{lo2020review}.
+Learned methods regress dish totals from pixels~\cite{thames2021nutrition5k,ma2024mfp3d,yu2026omnifood8k}.
+They are accurate in their training domain, but need many weighed dishes, give totals only, and do not carry over to new cameras or cuisines.
 
-\paragraph{Monocular and multi-view reconstruction.}
-Monocular depth models such as MiDaS~\cite{ranftl2022midas} and Depth Anything~\cite{yang2024depthanything} generalize across scenes, and metric models such as Depth Pro~\cite{bochkovskii2025depthpro} also predict absolute scale.
-One image still leaves the hidden side of the food and the true scale ambiguous.
-Classical structure from motion~\cite{schoenberger2016sfm} recovers geometry up to scale from several views but fails on few, textureless or close-range views, which are typical of a plate.
-Feed-forward models, DUSt3R~\cite{wang2024dust3r}, VGGT~\cite{wang2025vggt}, $\pi^3$~\cite{wang2026pi3}, Depth Anything 3~\cite{lin2026da3} and VGGT-$\Omega$~\cite{wang2026vggtomega}, predict cameras and dense points from a handful of photos in one pass.
-They are benchmarked on rooms and streets, where errors of a few millimeters do not matter; food height is made of such errors, so we compare them on Nutrition5k's depth sensor before choosing one.
+\paragraph{3D reconstruction.}
+Monocular depth models~\cite{yang2024depthanything,bochkovskii2025depthpro} generalize widely, but one image leaves the hidden side and the scale of the food ambiguous.
+Structure from motion~\cite{schoenberger2016sfm} fails on a few close-range views of a plate, while feed-forward models~\cite{wang2024dust3r,wang2025vggt,wang2026pi3,lin2026da3,wang2026vggtomega} recover cameras and dense points from a few photos in one pass.
+They are benchmarked on rooms and streets, where millimeter errors do not matter; food height is made of such errors, so we compare them against Nutrition5k's depth sensor.
 
-\paragraph{Direct estimation with vision-language models.}
-General vision-language models can be asked for a dish's mass and calories with no food-specific training.
-FoodLMM~\cite{yin2025foodlmm} fine-tunes such a model with nutrition heads, and Tanabe and Yanai~\cite{tanabe2025reasoning} evaluate GPT-4o on Nutrition5k with and without an added volume step.
-These models are easy to use and know typical portions and recipes, but they guess size from appearance, give no measurement a user can check, and change from one model version to the next.
+\paragraph{Vision-language models.}
+General vision-language models can be asked for a dish's mass and calories directly~\cite{yin2025foodlmm,tanabe2025reasoning}.
+They know typical portions, but guess size from appearance and give no measurement to check.
 
 \paragraph{Our position.}
-We follow the geometric line but build it from foundation models used without food-specific training: Qwen3.5~\cite{qwen2026qwen35} names the foods, SAM~3~\cite{carion2026sam3} outlines them, and VGGT-$\Omega$ reconstructs them from up to nine views.
-A known rig or a card fixes the scale, and the measured volume gives each food's mass and energy.
-Instead of choosing between measurement and a vision-language model's guess, we fuse the two, and we compare the result with Claude and ChatGPT asked the same question on the same photos.
+We follow the geometric line with foundation models used without food-specific training: Qwen3.5~\cite{qwen2026qwen35} names the foods, SAM~3~\cite{carion2026sam3} outlines them, and VGGT-$\Omega$ reconstructs them, while a rig or a card fixes the scale.
+We fuse the measured totals with a vision-language model's estimate instead of choosing one, and compare the result with Claude and ChatGPT.

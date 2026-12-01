@@ -188,7 +188,9 @@ weighealthy serve --config configs/capture_mcard.yaml --output runs/demo
 
 Open `http://127.0.0.1:8000`, add the photos, name the foods or leave them to be recognized, and read each food's Food Volume, density and mass beside the overlay. Add `--densities densities.json` to weigh with [densities fitted on your own foods](#fit-densities-for-your-own-foods).
 
-[docs/demo.md](docs/demo.md) covers the page, the options, time and memory, reaching a GPU machine over SSH, and the HTTP interface.
+`/stage` is a page for presenting live: a camera shows the plate, each photo is segmented as it is taken, and the grams appear about 2.5 s after the last photo.
+
+[docs/demo.md](docs/demo.md) covers the pages, the options, presenting live, time and memory, reaching a GPU machine over SSH, and the HTTP interface.
 
 ### Reproduce the experiments
 

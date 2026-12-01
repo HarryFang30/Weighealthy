@@ -6,7 +6,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from weighealthy.domain import UNKNOWN, Dish, ViewKind
+from weighealthy.domain import UNKNOWN, Dish, View, ViewKind
 from weighealthy.pipeline.pipeline import PipelineResult
 from weighealthy.viz.overlay import render_breakdown
 
@@ -25,7 +25,7 @@ def save_report(
     web_side_px it is breakdown.jpg, no longer than that, which a web page loads many times
     faster, and without the panel, since the page lists the foods. Returns the overlay's path.
     """
-    view = next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
+    view = overlay_view(dish)
     output.mkdir(parents=True, exist_ok=True)
     overlay = render_breakdown(
         view.path, result.masks[view.id].foods, result.estimate, panel=web_side_px is None
@@ -49,6 +49,11 @@ def save_report(
         )
     )
     return path
+
+
+def overlay_view(dish: Dish) -> View:
+    """Return the View the overlay is drawn on: the Top-down View, or else the first."""
+    return next((v for v in dish.views if v.kind is ViewKind.TOP_DOWN), dish.views[0])
 
 
 def estimate_notes(result: PipelineResult) -> list[str]:

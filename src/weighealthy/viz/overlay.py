@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -42,8 +42,50 @@ MUTED_COLOR = (150, 170, 185)
 
 def food_colors(estimate: DishEstimate) -> dict[str, Color]:
     """Return the color each food is drawn in, in the order of the Estimate's foods."""
-    names = [food.label.name for food in estimate.foods]
+    return name_colors(food.label.name for food in estimate.foods)
+
+
+def name_colors(names: Iterable[str]) -> dict[str, Color]:
+    """Return the color each named food is drawn in, by its place among the names.
+
+    An Estimate lists its foods in the order they were named, so a View drawn before the Estimate
+    exists gives each food the color its marker will have.
+    """
     return {name: PALETTE[i % len(PALETTE)] for i, name in enumerate(names)}
+
+
+def draw_food_masks(
+    image: np.ndarray,
+    food_masks: Mapping[str, np.ndarray],
+    colors: Mapping[str, Color],
+    outline_pixels: int = OUTLINE_PIXELS,
+) -> np.ndarray:
+    """Tint and outline each food's mask in its color, on a float RGB image, and return it."""
+    for name, color in colors.items():
+        mask = food_masks.get(name)
+        if mask is None or not mask.any():
+            continue
+        fill = np.array(color, dtype=np.float32)
+        image[mask] = (1 - FILL_OPACITY) * image[mask] + FILL_OPACITY * fill
+        outline = mask & ~ndimage.binary_erosion(mask, iterations=outline_pixels)
+        image[outline] = fill
+    return image
+
+
+def marker_centers(food_masks: Mapping[str, np.ndarray]) -> dict[str, tuple[float, float]]:
+    """Return where each food's marker goes, (x, y) in pixels: the center of its largest region.
+
+    A food without a mask, or with an empty one, gets no marker.
+    """
+    centers = {}
+    for name, mask in food_masks.items():
+        if mask is None or not mask.any():
+            continue
+        labeled, regions = ndimage.label(mask)
+        sizes = ndimage.sum_labels(mask, labeled, index=range(1, regions + 1))
+        row, column = ndimage.center_of_mass(mask, labeled, int(np.argmax(sizes)) + 1)
+        centers[name] = (float(column), float(row))
+    return centers
 
 
 def marker_ink(color: Color) -> Color:
@@ -71,15 +113,7 @@ def render_breakdown(
     image = np.asarray(Image.open(image_path).convert("RGB"), dtype=np.float32)
     colors = food_colors(estimate)
     names = list(colors)
-
-    for name in names:
-        mask = food_masks.get(name)
-        if mask is None or not mask.any():
-            continue
-        color = np.array(colors[name], dtype=np.float32)
-        image[mask] = (1 - FILL_OPACITY) * image[mask] + FILL_OPACITY * color
-        outline = mask & ~ndimage.binary_erosion(mask, iterations=OUTLINE_PIXELS)
-        image[outline] = color
+    image = draw_food_masks(image, food_masks, colors)
 
     photo = Image.fromarray(image.astype(np.uint8))
     if not panel:
@@ -104,13 +138,11 @@ def _draw_markers(
     """Number each food at the center of its largest region."""
     radius = max(MIN_RADIUS_PX, radius)
     font = ImageFont.load_default(size=radius)
+    centers = marker_centers(food_masks)
     for number, name in enumerate(names, start=1):
-        mask = food_masks.get(name)
-        if mask is None or not mask.any():
+        if name not in centers:
             continue
-        labeled, regions = ndimage.label(mask)
-        sizes = ndimage.sum_labels(mask, labeled, index=range(1, regions + 1))
-        row, column = ndimage.center_of_mass(mask, labeled, int(np.argmax(sizes)) + 1)
+        column, row = centers[name]
         box = (column - radius, row - radius, column + radius, row + radius)
         draw.ellipse(box, fill=colors[name], outline="white", width=max(2, radius // 10))
         draw.text((column, row), str(number), fill=marker_ink(colors[name]), font=font, anchor="mm")

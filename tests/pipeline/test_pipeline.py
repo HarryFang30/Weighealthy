@@ -195,6 +195,17 @@ def test_with_foods_names_the_foods_on_the_same_models():
     assert recognizer.calls == 1
 
 
+def test_views_segmented_ahead_are_not_segmented_again():
+    pipeline, _, segmenter, _ = _pipeline()
+    ahead = pipeline.segment_view(DISH.views[0], ["rice"])
+    assert segmenter.calls == 1
+
+    estimate = pipeline.run(DISH, {"top": ahead}).estimate
+
+    assert segmenter.calls == 1
+    assert estimate == _pipeline()[0].estimate(DISH)
+
+
 def test_with_confidence_quantile_keeps_other_points_on_the_same_models():
     reconstruction, masks, true_volume = top_down_scene(units_per_meter=2.0)
     view = reconstruction.views[0]

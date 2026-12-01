@@ -1,0 +1,1659 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Weighealthy · Live</title>
+<style>
+  :root {
+    color-scheme: dark;
+    /* One unit is a hundredth of a 16:9 stage's height, whatever the screen's shape. */
+    --u: min(1vh, 0.5625vw);
+    --bg: #000000; --panel: #111113; --panel-2: #1c1c1e; --panel-3: #2c2c2e;
+    --line: rgba(255, 255, 255, 0.09); --line-2: rgba(255, 255, 255, 0.18);
+    --ink: #f5f5f7; --ink-2: #a1a1a6; --ink-3: #6e6e73;
+    --blue: #2997ff; --green: #30d158; --yellow: #ffd60a; --red: #ff453a;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); overflow: hidden; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue",
+      "PingFang SC", "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: calc(2.2 * var(--u)); line-height: 1.35; letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  body.idle, body.idle * { cursor: none !important; }
+  button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+  button { -webkit-appearance: none; appearance: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .stage {
+    position: relative; width: calc(177.78 * var(--u)); height: calc(100 * var(--u));
+    display: grid; grid-template-rows: calc(8 * var(--u)) 1fr calc(4.5 * var(--u));
+  }
+
+  /* The bar across the top */
+  .top {
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    padding: 0 calc(3 * var(--u));
+  }
+  .brand { display: flex; align-items: center; gap: calc(1.2 * var(--u)); font-weight: 600; font-size: calc(2.6 * var(--u)); }
+  .brand-mark {
+    width: calc(3.2 * var(--u)); height: calc(3.2 * var(--u)); border-radius: 50%;
+    background: conic-gradient(from 210deg, #ff9830, #a4d95f, #43aa50, #1abcaa, #2997ff, #ff9830);
+    box-shadow: inset 0 0 0 calc(0.9 * var(--u)) var(--bg);
+  }
+  .brand-tag {
+    font-size: calc(1.5 * var(--u)); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--red); border: 1px solid rgba(255, 69, 58, 0.5); border-radius: 99px;
+    padding: calc(0.2 * var(--u)) calc(0.9 * var(--u));
+  }
+  .brand-tag::before {
+    content: ""; display: inline-block; width: calc(0.8 * var(--u)); height: calc(0.8 * var(--u));
+    border-radius: 50%; background: var(--red); margin-right: calc(0.6 * var(--u));
+    vertical-align: middle; animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  .steps { display: flex; gap: calc(0.6 * var(--u)); list-style: none; margin: 0; padding: 0; }
+  .steps li {
+    display: flex; align-items: center; gap: calc(0.8 * var(--u));
+    padding: calc(0.7 * var(--u)) calc(1.6 * var(--u)); border-radius: 99px;
+    color: var(--ink-3); font-size: calc(2 * var(--u)); transition: color 0.3s, background 0.3s;
+  }
+  .steps li b {
+    display: inline-grid; place-items: center; width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u));
+    border-radius: 50%; border: 1px solid currentColor; font-size: calc(1.5 * var(--u)); font-weight: 600;
+  }
+  .steps li.on { color: var(--ink); background: var(--panel-2); }
+  .steps li.done { color: var(--ink-2); }
+  .steps li.done b { background: var(--ink-2); color: var(--bg); border-color: transparent; }
+  .status {
+    justify-self: end; display: flex; align-items: center; gap: calc(0.9 * var(--u));
+    color: var(--ink-2); font-size: calc(1.8 * var(--u));
+  }
+  .status-dot { width: calc(1.1 * var(--u)); height: calc(1.1 * var(--u)); border-radius: 50%; background: var(--ink-3); }
+  .status.ok .status-dot { background: var(--green); box-shadow: 0 0 calc(1.2 * var(--u)) rgba(48, 209, 88, 0.6); }
+  .status.bad .status-dot { background: var(--red); }
+  .status.bad { color: var(--red); }
+  .gear {
+    border: 0; background: none; color: var(--ink-3); padding: calc(0.5 * var(--u));
+    display: grid; place-items: center; border-radius: 50%;
+  }
+  .gear:hover { color: var(--ink); background: var(--panel-2); }
+  .gear svg { width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); }
+
+  main { position: relative; min-height: 0; }
+  .screen {
+    position: absolute; inset: 0; padding: 0 calc(3 * var(--u)) calc(1 * var(--u));
+    opacity: 0; visibility: hidden; transform: scale(0.985);
+    transition: opacity 0.45s var(--ease), transform 0.45s var(--ease), visibility 0s 0.45s;
+  }
+  .screen.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+
+  /* Photographing */
+  .capture { display: grid; grid-template-columns: 1fr calc(48 * var(--u)); gap: calc(2.4 * var(--u)); }
+  .viewer {
+    position: relative; overflow: hidden; border-radius: calc(2 * var(--u));
+    background: #0a0a0b; border: 1px solid var(--line);
+  }
+  .viewer video, .viewer .still {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  }
+  .viewer .still { opacity: 0; transition: opacity 0.15s; }
+  .viewer .still.on, .viewer .still.keep { opacity: 1; transition: none; }
+  .viewer.done video, .viewer.done .still { filter: brightness(0.35) saturate(0.6); transition: filter 0.5s; }
+  .guide { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.3s; }
+  .viewer.done .guide, .viewer.done .prompt { opacity: 0; }
+  .prompt { transition: opacity 0.3s; }
+  .guide-plate {
+    position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%);
+    border: calc(0.3 * var(--u)) dashed rgba(255, 255, 255, 0.45); border-radius: 50%;
+    width: calc(54 * var(--u)); height: calc(54 * var(--u));
+    transition: width 0.5s var(--ease), height 0.5s var(--ease), top 0.5s var(--ease);
+  }
+  .guide-card {
+    position: absolute; top: 52%; left: calc(50% + 31 * var(--u)); transform: translateY(-20%);
+    width: calc(6.5 * var(--u)); height: calc(10.3 * var(--u)); border-radius: calc(0.7 * var(--u));
+    border: calc(0.3 * var(--u)) dashed rgba(255, 255, 255, 0.45);
+    transition: left 0.5s var(--ease), top 0.5s var(--ease), transform 0.5s var(--ease);
+  }
+  .viewer.side .guide-plate { width: calc(66 * var(--u)); height: calc(34 * var(--u)); top: 58%; }
+  .viewer.side .guide-card { top: 74%; left: calc(50% + 36 * var(--u)); transform: translateY(-50%) rotate(70deg) scaleY(0.6); }
+  .prompt {
+    position: absolute; left: 0; top: 0; right: 0; padding: calc(2.6 * var(--u)) calc(3 * var(--u)) calc(7 * var(--u));
+    background: linear-gradient(rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+    display: grid; grid-template-columns: auto 1fr; gap: 0 calc(2.4 * var(--u)); align-items: center;
+  }
+  .prompt-map { grid-row: span 3; width: calc(11 * var(--u)); height: calc(11 * var(--u)); }
+  .prompt-kicker { color: var(--ink-2); font-size: calc(2 * var(--u)); font-weight: 500; }
+  .prompt-title { font-size: calc(5.4 * var(--u)); font-weight: 650; letter-spacing: -0.025em; line-height: 1.08; }
+  .prompt-hint { color: var(--ink-2); font-size: calc(2.2 * var(--u)); max-width: calc(80 * var(--u)); }
+  .shutter-bar {
+    position: absolute; left: 0; right: 0; bottom: calc(3 * var(--u));
+    display: flex; justify-content: center; align-items: center; gap: calc(2 * var(--u));
+  }
+  .shutter {
+    width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; padding: 0;
+    border: calc(0.6 * var(--u)) solid rgba(255, 255, 255, 0.92); background: transparent;
+    display: grid; place-items: center; transition: transform 0.15s var(--ease);
+  }
+  .shutter span {
+    width: calc(6.8 * var(--u)); height: calc(6.8 * var(--u)); border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92); transition: transform 0.15s var(--ease);
+  }
+  .shutter:active span, .shutter.press span { transform: scale(0.86); }
+  .key {
+    display: inline-block; min-width: calc(3 * var(--u)); padding: calc(0.25 * var(--u)) calc(0.9 * var(--u));
+    border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: calc(0.7 * var(--u));
+    color: var(--ink-2); font-size: calc(1.6 * var(--u)); text-align: center; background: rgba(0, 0, 0, 0.35);
+  }
+  .shutter-bar .key { position: absolute; left: calc(50% + 7 * var(--u)); }
+  .viewer.done .shutter-bar { opacity: 0; pointer-events: none; }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.on { animation: flash 0.35s ease-out; }
+  @keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+  .waiting {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    font-size: calc(3.4 * var(--u)); font-weight: 600; opacity: 0; transition: opacity 0.4s;
+  }
+  .waiting small { display: block; color: var(--ink-2); font-size: calc(2.2 * var(--u)); font-weight: 400; margin-top: calc(1 * var(--u)); }
+  .viewer.done .waiting { opacity: 1; }
+  .no-camera {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: calc(6 * var(--u));
+    background: radial-gradient(circle at 50% 40%, #17171a, #0a0a0b);
+  }
+  .no-camera h2 { margin: 0 0 calc(1 * var(--u)); font-size: calc(4 * var(--u)); font-weight: 650; letter-spacing: -0.02em; }
+  .no-camera p { margin: 0 auto calc(3 * var(--u)); color: var(--ink-2); max-width: calc(70 * var(--u)); }
+  .drop-zone {
+    position: absolute; inset: calc(1.5 * var(--u)); border-radius: calc(1.6 * var(--u));
+    border: calc(0.4 * var(--u)) dashed var(--blue); background: rgba(41, 151, 255, 0.12);
+    display: grid; place-items: center; font-size: calc(3.4 * var(--u)); font-weight: 600; pointer-events: none;
+  }
+
+  .rail { display: flex; flex-direction: column; min-height: 0; gap: calc(1.6 * var(--u)); }
+  .rail-head { display: flex; align-items: baseline; justify-content: space-between; }
+  .label { color: var(--ink-3); font-size: calc(1.6 * var(--u)); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+  .chips { display: flex; flex-wrap: wrap; gap: calc(0.8 * var(--u)); }
+  .chip {
+    display: inline-flex; align-items: center; gap: calc(0.8 * var(--u)); background: var(--panel-2);
+    border-radius: 99px; padding: calc(0.5 * var(--u)) calc(1.4 * var(--u)) calc(0.5 * var(--u)) calc(1 * var(--u));
+    font-size: calc(2 * var(--u));
+  }
+  .chip i { width: calc(1.4 * var(--u)); height: calc(1.4 * var(--u)); border-radius: 50%; background: var(--ink-3); }
+  .chip-edit { border: 0; background: none; color: var(--blue); font-size: calc(1.8 * var(--u)); padding: 0; }
+  .slots { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(1.1 * var(--u)); }
+  .slot {
+    flex: 1 1 0; min-height: 0; max-height: calc(14 * var(--u)); display: flex; gap: calc(1.6 * var(--u)); align-items: center;
+    padding: calc(0.8 * var(--u)); border-radius: calc(1.6 * var(--u)); background: var(--panel);
+    border: 1px solid var(--line); transition: border-color 0.3s, background 0.3s, opacity 0.3s;
+  }
+  .slot.current { border-color: var(--blue); background: rgba(41, 151, 255, 0.1); }
+  .slot.failed { border-color: rgba(255, 69, 58, 0.7); }
+  .thumb {
+    position: relative; height: 100%; aspect-ratio: 16 / 10; flex: none; border-radius: calc(1 * var(--u));
+    overflow: hidden; background: #0b0b0c; display: grid; place-items: center;
+  }
+  .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.4s; }
+  .thumb .check { opacity: 0; }
+  .slot.checked .thumb .check { opacity: 1; }
+  .thumb .map { width: 70%; height: 70%; opacity: 0.85; }
+  .slot.filled .thumb .map { display: none; }
+  .spin {
+    position: absolute; width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u)); border-radius: 50%;
+    border: calc(0.4 * var(--u)) solid rgba(255, 255, 255, 0.25); border-top-color: #fff;
+    animation: spin 0.8s linear infinite; display: none;
+  }
+  .slot.sending .spin { display: block; }
+  .slot.sending .thumb img.photo { filter: brightness(0.55); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .slot-text { min-width: 0; display: flex; flex-direction: column; gap: calc(0.6 * var(--u)); }
+  .slot-title { font-size: calc(2.3 * var(--u)); font-weight: 600; white-space: nowrap; }
+  .slot-title b { color: var(--ink-3); font-weight: 600; margin-right: calc(0.6 * var(--u)); }
+  .slot.current .slot-title b { color: var(--blue); }
+  .slot-note { font-size: calc(1.75 * var(--u)); color: var(--ink-3); display: flex; flex-wrap: wrap; gap: calc(0.6 * var(--u)) calc(1 * var(--u)); align-items: center; }
+  .badge { display: inline-flex; align-items: center; gap: calc(0.4 * var(--u)); font-weight: 600; }
+  .badge.ok { color: var(--green); }
+  .badge.warn { color: var(--yellow); }
+  .badge.bad { color: var(--red); }
+  .dots { display: inline-flex; gap: calc(0.45 * var(--u)); }
+  .dots i { width: calc(1.3 * var(--u)); height: calc(1.3 * var(--u)); border-radius: 50%; }
+  .dots i.missing { opacity: 0.25; }
+  .rail-foot { display: flex; align-items: center; gap: calc(1.6 * var(--u)); }
+  .primary {
+    border: 0; border-radius: 99px; background: var(--blue); color: #fff; font-weight: 600;
+    padding: calc(1.2 * var(--u)) calc(3 * var(--u)); font-size: calc(2.2 * var(--u));
+    transition: opacity 0.2s, transform 0.15s;
+  }
+  .primary:disabled { opacity: 0.35; cursor: default; }
+  .primary:not(:disabled):active { transform: scale(0.97); }
+  .secondary {
+    border: 1px solid var(--line-2); border-radius: 99px; background: none; color: var(--ink);
+    padding: calc(1.1 * var(--u)) calc(2.6 * var(--u)); font-size: calc(2.1 * var(--u));
+  }
+  .rail-foot p { margin: 0; color: var(--ink-3); font-size: calc(1.7 * var(--u)); }
+
+  /* Measuring */
+  .measuring {
+    display: grid; grid-template-rows: calc(19 * var(--u)) auto; gap: calc(7 * var(--u));
+    justify-items: center; align-content: center; padding-bottom: calc(6 * var(--u));
+  }
+  .strip { display: flex; gap: calc(1.2 * var(--u)); height: 100%; justify-content: center; }
+  .strip figure {
+    margin: 0; height: 100%; aspect-ratio: 16 / 10; border-radius: calc(1.2 * var(--u)); overflow: hidden;
+    position: relative; background: #0b0b0c; border: 1px solid var(--line);
+  }
+  .strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .measuring.on .strip figure { animation: rise 0.6s var(--ease) both; }
+  .measuring.on .strip figure:nth-child(2) { animation-delay: 0.05s; }
+  .measuring.on .strip figure:nth-child(3) { animation-delay: 0.1s; }
+  .measuring.on .strip figure:nth-child(4) { animation-delay: 0.15s; }
+  .measuring.on .strip figure:nth-child(5) { animation-delay: 0.2s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(calc(3 * var(--u))); } }
+  .work { display: grid; grid-template-columns: auto auto; gap: calc(5 * var(--u)); align-items: center; }
+  .pipeline { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(1.7 * var(--u)); }
+  .pipeline li {
+    display: flex; align-items: center; gap: calc(1.8 * var(--u)); font-size: calc(3 * var(--u));
+    color: var(--ink-3); transition: color 0.3s;
+  }
+  .pipeline li em { font-style: normal; color: var(--ink-3); font-size: calc(2 * var(--u)); }
+  .pipeline li i {
+    position: relative; width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u)); border-radius: 50%; flex: none;
+    border: calc(0.35 * var(--u)) solid var(--panel-3); transition: background 0.3s, border-color 0.3s;
+  }
+  .pipeline li.now { color: var(--ink); }
+  .pipeline li.now i { border-color: var(--panel-3); border-top-color: var(--blue); animation: spin 0.8s linear infinite; }
+  .pipeline li.done { color: var(--ink); }
+  .pipeline li.done i { background: var(--green); border-color: var(--green); }
+  .pipeline li.done i::after {
+    content: ""; position: absolute; left: 34%; top: 18%; width: 24%; height: 46%;
+    border: solid #04140a; border-width: 0 calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0; transform: rotate(45deg);
+  }
+  .clock { text-align: center; }
+  .clock-n { font-size: calc(12 * var(--u)); font-weight: 650; letter-spacing: -0.04em; line-height: 1; }
+  .clock-n small { font-size: 0.4em; color: var(--ink-2); margin-left: calc(0.6 * var(--u)); }
+  .clock p { margin: calc(1 * var(--u)) 0 0; color: var(--ink-2); font-size: calc(2 * var(--u)); }
+
+  /* The result */
+  .result { display: grid; grid-template-columns: 1fr calc(60 * var(--u)); gap: calc(3 * var(--u)); }
+  .shot { display: grid; grid-template-rows: 1fr calc(11 * var(--u)); gap: calc(1.2 * var(--u)); min-height: 0; }
+  .overlay {
+    margin: 0; position: relative; min-height: 0; border-radius: calc(2 * var(--u)); overflow: hidden;
+    background: #0b0b0c; border: 1px solid var(--line);
+  }
+  .overlay img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .result.on .overlay img { animation: reveal 0.9s var(--ease) both; }
+  .marks { position: absolute; pointer-events: none; }
+  .pin {
+    position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center;
+    gap: calc(0.7 * var(--u)); animation: pop 0.5s var(--ease) both;
+  }
+  .pin b {
+    display: grid; place-items: center; width: calc(4.4 * var(--u)); height: calc(4.4 * var(--u)); border-radius: 50%;
+    font-size: calc(2.2 * var(--u)); box-shadow: 0 0 0 calc(0.35 * var(--u)) #fff, 0 calc(0.6 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.5);
+  }
+  .pin span {
+    padding: calc(0.3 * var(--u)) calc(1.1 * var(--u)); border-radius: 99px; background: rgba(0, 0, 0, 0.72);
+    font-size: calc(2.2 * var(--u)); font-weight: 650; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+  @keyframes pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.4); } }
+  @keyframes reveal { from { opacity: 0; transform: scale(1.03); filter: blur(calc(1 * var(--u))); } }
+  .views { display: flex; gap: calc(1 * var(--u)); justify-content: center; }
+  .views img { height: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: calc(0.9 * var(--u)); border: 1px solid var(--line); }
+  .numbers { display: flex; flex-direction: column; min-height: 0; }
+  .total-label { color: var(--ink-2); font-size: calc(2.2 * var(--u)); font-weight: 500; }
+  .total { font-size: calc(15 * var(--u)); font-weight: 700; letter-spacing: -0.05em; line-height: 0.95; margin: calc(0.6 * var(--u)) 0 calc(0.4 * var(--u)); }
+  .total small { font-size: 0.36em; font-weight: 600; color: var(--ink-2); margin-left: calc(1 * var(--u)); letter-spacing: -0.01em; }
+  .kcal { color: var(--ink-3); font-size: calc(2.2 * var(--u)); }
+  .foods-out { list-style: none; margin: calc(2.6 * var(--u)) 0 0; padding: 0; display: grid; gap: calc(1.1 * var(--u)); }
+  .foods-out li {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 0 calc(1.6 * var(--u)); align-items: center;
+    padding: calc(1.1 * var(--u)) calc(1.6 * var(--u)); border-radius: calc(1.4 * var(--u)); background: var(--panel);
+    animation: rise 0.55s var(--ease) both;
+  }
+  .marker {
+    grid-row: span 2; width: calc(4.2 * var(--u)); height: calc(4.2 * var(--u)); border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; font-size: calc(2.1 * var(--u));
+    box-shadow: 0 0 0 calc(0.3 * var(--u)) rgba(255, 255, 255, 0.9);
+  }
+  .food-name { font-size: calc(2.6 * var(--u)); font-weight: 600; }
+  .food-how { color: var(--ink-3); font-size: calc(1.8 * var(--u)); grid-column: 2; }
+  .food-g { grid-row: span 2; font-size: calc(4 * var(--u)); font-weight: 650; letter-spacing: -0.03em; }
+  .food-g small { font-size: 0.5em; color: var(--ink-2); margin-left: calc(0.3 * var(--u)); font-weight: 600; }
+  .truth {
+    margin-top: calc(2.4 * var(--u)); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: calc(0.6 * var(--u)) calc(2 * var(--u));
+    padding: calc(1.6 * var(--u)) calc(2 * var(--u)); border-radius: calc(1.6 * var(--u)); border: 1px solid var(--line-2);
+  }
+  .truth label { color: var(--ink-2); font-size: calc(2 * var(--u)); }
+  .truth-in { display: flex; align-items: baseline; gap: calc(0.6 * var(--u)); font-size: calc(4 * var(--u)); font-weight: 650; }
+  .truth-in input {
+    width: calc(18 * var(--u)); background: none; border: 0; border-bottom: 2px solid var(--line-2); text-align: right;
+    font-size: inherit; font-weight: inherit; padding: 0; user-select: text; letter-spacing: -0.03em;
+  }
+  .truth-in input:focus { outline: none; border-bottom-color: var(--blue); }
+  .truth-in span { color: var(--ink-2); font-size: 0.55em; }
+  .verdict { grid-column: span 2; font-size: calc(2.6 * var(--u)); font-weight: 600; min-height: calc(3.5 * var(--u)); }
+  .verdict.good { color: var(--green); }
+  .verdict.far { color: var(--yellow); }
+  .meta { margin-top: auto; color: var(--ink-3); font-size: calc(1.8 * var(--u)); }
+  .replay-tag {
+    align-self: flex-start; margin-bottom: calc(1 * var(--u)); padding: calc(0.3 * var(--u)) calc(1.2 * var(--u));
+    border-radius: 99px; background: rgba(255, 214, 10, 0.16); color: var(--yellow); font-size: calc(1.7 * var(--u)); font-weight: 600;
+  }
+
+  .help { display: flex; justify-content: center; align-items: center; gap: calc(2.4 * var(--u)); color: var(--ink-3); font-size: calc(1.6 * var(--u)); }
+  .help .key { font-size: calc(1.4 * var(--u)); padding: 0 calc(0.6 * var(--u)); margin-right: calc(0.5 * var(--u)); }
+
+  .banner {
+    position: absolute; left: 50%; bottom: calc(6 * var(--u)); transform: translateX(-50%); z-index: 30;
+    max-width: calc(120 * var(--u)); display: flex; align-items: center; gap: calc(2 * var(--u));
+    padding: calc(1.6 * var(--u)) calc(2.6 * var(--u)); border-radius: calc(1.8 * var(--u));
+    background: rgba(44, 44, 46, 0.92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    border: 1px solid var(--line-2); box-shadow: 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(0, 0, 0, 0.6);
+    font-size: calc(2.2 * var(--u)); animation: rise 0.4s var(--ease) both;
+  }
+  .banner.bad { border-color: rgba(255, 69, 58, 0.6); }
+  .banner button { flex: none; }
+
+  /* Settings */
+  .setup {
+    position: absolute; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  .sheet {
+    width: calc(104 * var(--u)); max-height: calc(92 * var(--u)); overflow: auto; border-radius: calc(2.4 * var(--u));
+    background: var(--panel); border: 1px solid var(--line-2); padding: calc(2.8 * var(--u)) calc(4 * var(--u));
+    display: grid; gap: calc(1.9 * var(--u)); user-select: text;
+  }
+  .sheet h2 { margin: 0; font-size: calc(3.6 * var(--u)); letter-spacing: -0.02em; }
+  .sheet section { display: grid; gap: calc(0.8 * var(--u)); }
+  .sheet p { margin: 0; color: var(--ink-2); font-size: calc(1.9 * var(--u)); }
+  .row { display: flex; align-items: center; gap: calc(1.4 * var(--u)); flex-wrap: wrap; }
+  .sheet select, .sheet .text {
+    background: var(--panel-2); border: 1px solid var(--line-2); border-radius: calc(1 * var(--u));
+    padding: calc(0.9 * var(--u)) calc(1.4 * var(--u)); font-size: calc(2 * var(--u)); min-width: 0;
+  }
+  .sheet select { flex: 1; }
+  .sheet .text { flex: 1; }
+  .sheet .chip button { border: 0; background: none; color: var(--ink-3); padding: 0 0 0 calc(0.4 * var(--u)); font-size: calc(2.2 * var(--u)); line-height: 1; }
+  .sheet .chip button:hover { color: var(--red); }
+  .seg { display: inline-flex; background: var(--panel-2); border-radius: 99px; padding: calc(0.4 * var(--u)); }
+  .seg button { border: 0; background: none; border-radius: 99px; padding: calc(0.6 * var(--u)) calc(2 * var(--u)); font-size: calc(2 * var(--u)); color: var(--ink-2); }
+  .seg button.on { background: var(--panel-3); color: var(--ink); }
+  .warn-text { color: var(--yellow) !important; }
+  .keys-list { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: calc(0.6 * var(--u)) calc(1.6 * var(--u)); align-items: center; color: var(--ink-2); font-size: calc(1.8 * var(--u)); }
+  .sheet-foot { display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <header class="top">
+    <div class="brand"><span class="brand-mark"></span>Weighealthy<span class="brand-tag">Live</span></div>
+    <ol class="steps" id="steps">
+      <li data-step="capture"><b>1</b>Photograph</li>
+      <li data-step="measuring"><b>2</b>Measure</li>
+      <li data-step="result"><b>3</b>Weigh</li>
+    </ol>
+    <div class="status" id="status">
+      <span class="status-dot"></span><span id="status-text">Connecting</span>
+      <button class="gear" id="open-setup" title="Settings (S)" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="screen capture on" id="capture">
+      <div class="viewer" id="viewer">
+        <video id="video" autoplay playsinline muted></video>
+        <img class="still" id="still" alt="">
+        <div class="guide"><div class="guide-plate"></div><div class="guide-card"></div></div>
+        <div class="prompt">
+          <svg class="prompt-map" id="prompt-map" viewBox="0 0 40 40"></svg>
+          <div class="prompt-kicker" id="prompt-kicker"></div>
+          <div class="prompt-title" id="prompt-title"></div>
+          <div class="prompt-hint" id="prompt-hint"></div>
+        </div>
+        <div class="waiting" id="waiting"></div>
+        <div class="shutter-bar">
+          <button class="shutter" id="shutter" aria-label="Take the photo"><span></span></button>
+          <span class="key">Space</span>
+        </div>
+        <div class="flash" id="flash"></div>
+        <div class="no-camera" id="no-camera" hidden>
+          <div>
+            <h2>No camera</h2>
+            <p id="no-camera-why">Connect a camera and choose it in settings, or drop the photos here.</p>
+            <div class="row" style="justify-content:center">
+              <button class="primary" id="choose-photos">Choose photos</button>
+              <button class="secondary" id="retry-camera">Try the camera again</button>
+            </div>
+          </div>
+        </div>
+        <div class="drop-zone" id="drop-zone" hidden>Drop the photos to fill the slots</div>
+      </div>
+      <aside class="rail">
+        <div>
+          <div class="rail-head"><span class="label">On the plate</span><button class="chip-edit" id="edit-foods">Edit</button></div>
+          <div class="chips" id="food-chips"></div>
+        </div>
+        <ol class="slots" id="slots"></ol>
+        <div class="rail-foot">
+          <button class="primary" id="measure" disabled>Measure</button>
+          <p id="rail-note">Measures by itself after the last photo.</p>
+        </div>
+      </aside>
+    </section>
+
+    <section class="screen measuring" id="measuring">
+      <div class="strip" id="strip"></div>
+      <div class="work">
+        <ol class="pipeline" id="pipeline">
+          <li data-step="0"><i></i><span>Foods and card found in each photo <em>while they were taken</em></span></li>
+          <li data-step="1"><i></i><span>Plate rebuilt in 3D from <span id="photo-count">5</span> photos</span></li>
+          <li data-step="2"><i></i><span>Scaled by the card, 85.6 × 54.0 mm</span></li>
+          <li data-step="3"><i></i><span>Each food’s volume measured</span></li>
+          <li data-step="4"><i></i><span>Volume × density = grams</span></li>
+        </ol>
+        <div class="clock">
+          <div class="clock-n num"><span id="clock">0.0</span><small>s</small></div>
+          <p id="clock-label">since the last photo</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen result" id="result">
+      <div class="shot">
+        <figure class="overlay"><img id="overlay" alt="Each food outlined and numbered on the photo from above"><div class="marks" id="marks"></div></figure>
+        <div class="views" id="views"></div>
+      </div>
+      <div class="numbers">
+        <span class="replay-tag" id="replay-tag" hidden></span>
+        <div class="total-label">On the plate</div>
+        <div class="total num"><span id="total">0</span><small>g</small></div>
+        <div class="kcal num" id="kcal"></div>
+        <ol class="foods-out" id="foods-out"></ol>
+        <div class="truth">
+          <label for="truth">Kitchen scale</label>
+          <div class="truth-in num"><input id="truth" inputmode="decimal" autocomplete="off" placeholder="–"><span>g</span></div>
+          <div class="verdict num" id="verdict"></div>
+        </div>
+        <div class="meta num" id="meta"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="help" id="help">
+    <span><span class="key">Space</span>photo</span>
+    <span><span class="key">⌫</span>take again</span>
+    <span><span class="key">M</span>measure now</span>
+    <span><span class="key">N</span>new plate</span>
+    <span><span class="key">S</span>settings</span>
+    <span><span class="key">F</span>full screen</span>
+  </footer>
+
+  <div class="banner" id="banner" hidden><span id="banner-text"></span><button class="secondary" id="banner-action" hidden></button></div>
+
+  <div class="setup" id="setup" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <h2 id="setup-title">Before you present</h2>
+      <section>
+        <span class="label">Server</span>
+        <p id="setup-server">Connecting…</p>
+      </section>
+      <section>
+        <span class="label">Camera</span>
+        <div class="row">
+          <select id="camera-select" aria-label="Camera"></select>
+          <button class="secondary" id="setup-photos">Use photos instead</button>
+        </div>
+        <p id="camera-info"></p>
+      </section>
+      <section>
+        <span class="label">Foods on the plate</span>
+        <div class="chips" id="setup-chips"></div>
+        <div class="row">
+          <input class="text" id="food-input" list="vocabulary" placeholder="Add a food, then press Return" autocomplete="off">
+        </div>
+        <datalist id="vocabulary"></datalist>
+        <p id="food-note">Named foods are measured faster and more accurately than recognized ones.</p>
+      </section>
+      <section>
+        <span class="label">Side photos</span>
+        <div class="row">
+          <div class="seg" id="side-count"></div>
+          <p>Taken from about 45° above the table, around the plate.</p>
+        </div>
+      </section>
+      <section>
+        <span class="label">Rehearsal</span>
+        <div class="row">
+          <p id="replay-note" style="flex:1">No measured plate is kept yet. The last one is kept here, to show if the server cannot be reached.</p>
+          <button class="secondary" id="setup-replay" hidden>Show it</button>
+        </div>
+      </section>
+      <section>
+        <span class="label">Keys</span>
+        <div class="keys-list">
+          <span class="key">Space</span><span>Take the next photo (a clicker’s Next works too)</span>
+          <span class="key">⌫</span><span>Take the last photo again</span>
+          <span class="key">M</span><span>Measure with the photos so far</span>
+          <span class="key">N</span><span>Start a new plate</span>
+          <span class="key">L</span><span>Show the rehearsal plate</span>
+          <span class="key">F</span><span>Full screen</span>
+        </div>
+      </section>
+      <div class="sheet-foot">
+        <label class="row" style="gap:calc(1*var(--u))"><input type="checkbox" id="sound"> Shutter sound</label>
+        <button class="primary" id="close-setup">Done</button>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="file-input" accept="image/*" multiple hidden>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const DIRECTIONS = ["Front", "Front right", "Right", "Back right", "Back", "Back left", "Left", "Front left"];
+  const SIDE_CHOICES = [2, 3, 4, 6, 8];
+  const PHOTO_QUALITY = 0.9;
+  const FALLBACK_LIMIT_PX = 2048;
+  const SMALL_PHOTO_BYTES = 1500000;
+  const UPLOAD_TIMEOUT_MS = 30000;
+  const MEASURE_TIMEOUT_MS = 90000;
+  const STEP_MS = 650;
+  const GOOD_ERROR_G = 20;
+
+  const saved = (key, fallback) => {
+    try { const value = localStorage.getItem("weighealthy.stage." + key); return value === null ? fallback : JSON.parse(value); }
+    catch (error) { return fallback; }
+  };
+  const save = (key, value) => {
+    try { localStorage.setItem("weighealthy.stage." + key, JSON.stringify(value)); } catch (error) { /* private mode */ }
+  };
+
+  const state = {
+    info: null,
+    online: null,
+    foods: saved("foods", []),
+    sideCount: saved("sides", 4),
+    cameraId: saved("camera", ""),
+    sound: saved("sound", true),
+    screen: "capture",
+    stream: null,
+    live: null,
+    opening: null,
+    shots: [],
+    current: 0,
+    firstShotAt: 0,
+    lastShotAt: 0,
+    measuring: false,
+    measuredOnce: false,
+    queue: [],
+    replay: null,
+  };
+
+  // ---- Slots -------------------------------------------------------------------------------
+
+  function slots() {
+    const list = [{ slot: "top", title: "From above", angle: null }];
+    for (let k = 0; k < state.sideCount; k += 1) {
+      const angle = (k * 360) / state.sideCount;
+      list.push({ slot: String(k + 1), title: DIRECTIONS[Math.round(angle / 45) % 8], angle: angle });
+    }
+    return list;
+  }
+
+  function mapSvg(angle) {
+    const plate = '<circle cx="20" cy="20" r="9" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.55)" stroke-width="1.2"/>' +
+      '<rect x="31.5" y="22" width="4" height="6.4" rx="0.8" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/>';
+    if (angle === null) {
+      return plate + '<circle cx="20" cy="20" r="4.2" fill="#2997ff"/><circle cx="20" cy="20" r="6.6" fill="none" stroke="#2997ff" stroke-width="1" opacity="0.6"/>';
+    }
+    const radians = (angle * Math.PI) / 180;
+    const x = 20 + 15 * Math.sin(radians);
+    const y = 20 + 15 * Math.cos(radians);
+    const ex = 20 + 10.5 * Math.sin(radians);
+    const ey = 20 + 10.5 * Math.cos(radians);
+    return plate + '<line x1="' + x + '" y1="' + y + '" x2="' + ex + '" y2="' + ey + '" stroke="#2997ff" stroke-width="1.2" stroke-dasharray="1.6 1.4"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="3.4" fill="#2997ff"/>';
+  }
+
+  function buildSlots() {
+    const list = $("slots");
+    list.textContent = "";
+    slots().forEach(function (spec, index) {
+      const item = document.createElement("li");
+      item.className = "slot";
+      item.innerHTML =
+        '<div class="thumb"><svg class="map" viewBox="0 0 40 40">' + mapSvg(spec.angle) + '</svg>' +
+        '<img class="photo" alt=""><img class="check" alt=""><span class="spin"></span></div>' +
+        '<div class="slot-text"><div class="slot-title"><b>' + (index + 1) + '</b></div><div class="slot-note"></div></div>';
+      item.querySelector(".slot-title").append(spec.title);
+      item.addEventListener("click", function () {
+        if (state.screen !== "capture") return;
+        state.current = index;
+        render();
+      });
+      list.append(item);
+    });
+  }
+
+  // ---- Rendering ---------------------------------------------------------------------------
+
+  function show(screen) {
+    state.screen = screen;
+    ["capture", "measuring", "result"].forEach(function (name) {
+      $(name).classList.toggle("on", name === screen);
+    });
+    const order = ["capture", "measuring", "result"];
+    document.querySelectorAll("#steps li").forEach(function (step) {
+      const at = order.indexOf(step.dataset.step);
+      step.classList.toggle("on", at === order.indexOf(screen));
+      step.classList.toggle("done", at < order.indexOf(screen));
+    });
+    $("help").style.visibility = screen === "capture" ? "visible" : "hidden";
+  }
+
+  function renderChips(container, removable) {
+    container.textContent = "";
+    const colors = {};
+    (state.live ? state.live.foods : []).forEach(function (food) { colors[food.name] = food.color; });
+    if (!state.foods.length) {
+      const empty = document.createElement("span");
+      empty.className = "warn-text";
+      empty.textContent = "No foods named yet";
+      container.append(empty);
+      return;
+    }
+    state.foods.forEach(function (name, index) {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      const dot = document.createElement("i");
+      dot.style.background = colors[name.toLowerCase()] || paletteColor(index);
+      chip.append(dot, name);
+      if (removable) {
+        const remove = document.createElement("button");
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "Remove " + name);
+        remove.addEventListener("click", function () {
+          state.foods.splice(index, 1);
+          foodsChanged();
+        });
+        chip.append(remove);
+      }
+      container.append(chip);
+    });
+  }
+
+  // The server's marker colors, in the order foods are named.
+  const PALETTE = ["#ff9830", "#a4d95f", "#43aa50", "#ff5c5c", "#9b59b6", "#1abcaa", "#8c78ff", "#82c8ff", "#f0c846", "#e678aa"];
+  const paletteColor = (index) => PALETTE[index % PALETTE.length];
+
+  function render() {
+    const specs = slots();
+    const items = $("slots").children;
+    specs.forEach(function (spec, index) {
+      const item = items[index];
+      const shot = state.shots[index];
+      item.className = "slot";
+      if (index === state.current && state.screen === "capture") item.classList.add("current");
+      const photo = item.querySelector(".photo");
+      const check = item.querySelector(".check");
+      const note = item.querySelector(".slot-note");
+      note.textContent = "";
+      if (!shot) {
+        photo.removeAttribute("src");
+        check.removeAttribute("src");
+        note.textContent = index === state.current ? "Next" : "";
+        return;
+      }
+      item.classList.add("filled", shot.status);
+      if (photo.getAttribute("src") !== shot.url) photo.src = shot.url;
+      if (shot.status === "checked") {
+        if (!shot.checkUrl) check.removeAttribute("src");
+        else if (check.getAttribute("src") !== shot.checkUrl) check.src = shot.checkUrl;
+        const card = document.createElement("span");
+        card.className = "badge " + (shot.check.card ? "ok" : "warn");
+        card.textContent = shot.check.card ? "✓ Card" : "No card";
+        const dots = document.createElement("span");
+        dots.className = "dots";
+        shot.check.foods.forEach(function (food) {
+          const dot = document.createElement("i");
+          dot.style.background = food.color;
+          dot.title = food.name;
+          if (food.share < 0.0005) dot.className = "missing";
+          dots.append(dot);
+        });
+        const seen = shot.check.foods.filter(function (food) { return food.share >= 0.0005; }).length;
+        const foods = document.createElement("span");
+        foods.textContent = seen + "/" + shot.check.foods.length + " foods";
+        note.append(card, dots, foods);
+      } else if (shot.status === "sending") {
+        check.removeAttribute("src");
+        note.textContent = "Finding the foods…";
+      } else if (shot.status === "failed") {
+        check.removeAttribute("src");
+        const bad = document.createElement("span");
+        bad.className = "badge bad";
+        bad.textContent = shot.error || "Not sent";
+        note.append(bad);
+      }
+    });
+
+    if (!state.stream) {
+      const latest = state.shots.filter(Boolean).pop();
+      const still = $("still");
+      if (latest) {
+        const url = latest.checkUrl || latest.url;
+        if (still.getAttribute("src") !== url) still.src = url;
+      }
+      still.classList.toggle("keep", Boolean(latest));
+      $("no-camera").hidden = Boolean(latest);
+    }
+
+    const spec = specs[Math.min(state.current, specs.length - 1)];
+    const done = state.current >= specs.length;
+    $("viewer").classList.toggle("side", !done && spec.angle !== null);
+    $("viewer").classList.toggle("done", done);
+    if (!done) {
+      $("prompt-map").innerHTML = mapSvg(spec.angle);
+      $("prompt-kicker").textContent = "Photo " + (state.current + 1) + " of " + specs.length;
+      $("prompt-title").textContent = spec.title;
+      $("prompt-hint").textContent = spec.angle === null
+        ? "Hold the camera level, straight above the plate, with the card beside it."
+        : "From about 45° above the table. Keep the whole plate and the card in view.";
+    }
+    const problem = problemShot();
+    const pending = state.shots.some(function (shot) { return shot && shot.status === "sending"; });
+    $("waiting").innerHTML = "";
+    if (done) {
+      const title = document.createElement("div");
+      const small = document.createElement("small");
+      if (problem) {
+        title.textContent = problem.message;
+        small.textContent = "Press ⌫ to take it again, or M to measure anyway.";
+      } else if (pending) {
+        title.textContent = "Finding the foods in the last photo…";
+      } else {
+        title.textContent = "All photos taken";
+        small.textContent = state.measuredOnce ? "Press M to measure again." : "Measuring…";
+      }
+      title.append(small);
+      $("waiting").append(title);
+    }
+    const hasTop = Boolean(state.shots[0]);
+    $("measure").disabled = !hasTop || state.measuring || !state.foods.length;
+    $("rail-note").textContent = problem && !done ? problem.message : "Measures by itself after the last photo.";
+    renderChips($("food-chips"), false);
+  }
+
+  function problemShot() {
+    const specs = slots();
+    for (let index = 0; index < specs.length; index += 1) {
+      const shot = state.shots[index];
+      if (shot && shot.status === "failed") return { index: index, message: "Photo " + (index + 1) + " was not sent: " + (shot.error || "try again") + "." };
+    }
+    const checked = state.shots.filter(function (shot) { return shot && shot.status === "checked"; });
+    if (checked.length === specs.length && !checked.some(function (shot) { return shot.check.card; })) {
+      return { index: 0, message: "No photo shows the whole card flat on the table." };
+    }
+    return null;
+  }
+
+  // ---- Server ------------------------------------------------------------------------------
+
+  async function call(path, options, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, timeoutMs || 10000);
+    try {
+      return await fetch(path, Object.assign({}, options, { signal: controller.signal, cache: "no-store" }));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function detail(response) {
+    try { const body = await response.json(); return body.detail || response.statusText; }
+    catch (error) { return response.statusText || "The server answered " + response.status; }
+  }
+
+  async function poll() {
+    try {
+      const response = await call("/info", {}, 5000);
+      if (!response.ok) throw new Error(String(response.status));
+      const info = await response.json();
+      const first = !state.info;
+      state.info = info;
+      setOnline(true);
+      if (first) fillVocabulary();
+    } catch (error) {
+      setOnline(false);
+    }
+  }
+
+  function setOnline(online) {
+    const back = online && state.online === false;
+    state.online = online;
+    if (back) {
+      // Photos the server never answered for are sent again once it is back.
+      state.shots.forEach(function (shot, index) {
+        if (shot && shot.status === "failed" && shot.error === "No answer") send(index);
+      });
+    }
+    const status = $("status");
+    status.classList.toggle("ok", online);
+    status.classList.toggle("bad", !online);
+    $("status-text").textContent = online ? "Measuring on the GPU server" : "No connection to the server";
+    if (online && state.info) {
+      $("setup-server").textContent = "Connected. Configuration " + state.info.config +
+        (state.info.side_photos ? ", measured on the photo from above and the side photos." : ", measured on the photo from above alone.");
+    } else {
+      $("setup-server").textContent = "The server cannot be reached. Check the SSH tunnel, then reload.";
+    }
+  }
+
+  function fillVocabulary() {
+    const list = $("vocabulary");
+    list.textContent = "";
+    state.info.vocabulary.forEach(function (name) {
+      const option = document.createElement("option");
+      option.value = name;
+      list.append(option);
+    });
+    if (!state.info.side_photos && state.sideCount) {
+      state.sideCount = 0;
+      newPlate();
+    }
+  }
+
+  function ensureLive() {
+    if (state.live) return Promise.resolve(state.live);
+    if (state.opening) return state.opening;
+    const form = new FormData();
+    form.append("foods", state.foods.join("\n"));
+    state.opening = call("/live", { method: "POST", body: form }, 15000).then(async function (response) {
+      if (!response.ok) throw new Error(await detail(response));
+      state.live = await response.json();
+      render();
+      return state.live;
+    }).finally(function () { state.opening = null; });
+    return state.opening;
+  }
+
+  function send(index) {
+    const shot = state.shots[index];
+    if (!shot) return Promise.resolve();
+    shot.status = "sending";
+    shot.error = "";
+    render();
+    const spec = slots()[index];
+    shot.sent = (async function () {
+      try {
+        const live = await ensureLive();
+        const form = new FormData();
+        form.append("photo", shot.blob, spec.slot + ".jpg");
+        const response = await call("/live/" + live.capture_id + "/photos/" + spec.slot, { method: "POST", body: form }, UPLOAD_TIMEOUT_MS);
+        if (state.shots[index] !== shot) return;
+        if (response.status === 404 && state.live === live) {
+          // The server dropped this plate; open it again with every photo taken.
+          state.live = null;
+          resendAll();
+          return;
+        }
+        if (!response.ok) throw new Error(await detail(response));
+        const check = await response.json();
+        if (state.shots[index] !== shot) return;
+        shot.check = check;
+        shot.status = "checked";
+        // The drawn check follows; measuring need not wait for it.
+        shot.drawn = load(check.check).then(function (url) {
+          if (state.shots[index] === shot) { shot.checkUrl = url; render(); }
+          return url;
+        }).catch(function () { return shot.url; });
+        hideBanner();
+      } catch (error) {
+        if (state.shots[index] !== shot) return;
+        shot.status = "failed";
+        shot.error = error.name === "AbortError" || error instanceof TypeError ? "No answer" : error.message;
+        if (error.name === "AbortError" || error instanceof TypeError) serverDown();
+      }
+      render();
+      autoMeasure();
+    })();
+    return shot.sent;
+  }
+
+  function resendAll() {
+    state.shots.forEach(function (shot, index) { if (shot) send(index); });
+  }
+
+  async function load(path) {
+    const response = await call(path, {}, UPLOAD_TIMEOUT_MS);
+    if (!response.ok) throw new Error(await detail(response));
+    return URL.createObjectURL(await response.blob());
+  }
+
+  function serverDown() {
+    setOnline(false);
+    const replay = state.replay;
+    banner("The server did not answer. Check the tunnel" + (replay ? ", or show the rehearsal plate." : "."),
+      replay ? "Show rehearsal (L)" : "", replay ? showReplay : null, true);
+  }
+
+  // ---- Taking photos -----------------------------------------------------------------------
+
+  async function startCamera() {
+    if (state.stream) state.stream.getTracks().forEach(function (track) { track.stop(); });
+    state.stream = null;
+    $("no-camera").hidden = true;
+    $("still").classList.remove("keep");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      noCamera("This browser gives no camera to the page. Open it as http://localhost, or drop the photos here.");
+      return;
+    }
+    const video = { width: { ideal: 3840 }, height: { ideal: 2160 } };
+    if (state.cameraId) video.deviceId = { exact: state.cameraId };
+    try {
+      state.stream = await navigator.mediaDevices.getUserMedia({ video: video, audio: false });
+    } catch (error) {
+      if (state.cameraId) {
+        state.cameraId = "";
+        return startCamera();
+      }
+      noCamera(error.name === "NotAllowedError"
+        ? "The browser was not allowed to use the camera. Allow it in the address bar, then try again."
+        : "No camera was found. Connect one, or drop the photos here.");
+      return;
+    }
+    const element = $("video");
+    element.srcObject = state.stream;
+    try { await element.play(); } catch (error) { /* plays once visible */ }
+    const track = state.stream.getVideoTracks()[0];
+    const settings = track.getSettings();
+    state.cameraId = settings.deviceId || state.cameraId;
+    await listCameras();
+    element.addEventListener("loadedmetadata", describeCamera, { once: true });
+    describeCamera();
+  }
+
+  function describeCamera() {
+    const element = $("video");
+    const track = state.stream && state.stream.getVideoTracks()[0];
+    if (!track) return;
+    const size = element.videoWidth ? element.videoWidth + " × " + element.videoHeight : "starting";
+    $("camera-info").textContent = (track.label || "Camera") + ", " + size + ". Any camera this computer sees works, such as a gimbal camera in webcam mode.";
+  }
+
+  async function listCameras() {
+    const select = $("camera-select");
+    let devices = [];
+    try { devices = (await navigator.mediaDevices.enumerateDevices()).filter(function (device) { return device.kind === "videoinput"; }); }
+    catch (error) { devices = []; }
+    select.textContent = "";
+    if (!devices.length) {
+      const none = document.createElement("option");
+      none.textContent = "No camera found";
+      select.append(none);
+    }
+    devices.forEach(function (device, index) {
+      const option = document.createElement("option");
+      option.value = device.deviceId;
+      option.textContent = device.label || "Camera " + (index + 1);
+      option.selected = device.deviceId === state.cameraId;
+      select.append(option);
+    });
+  }
+
+  function noCamera(why) {
+    $("no-camera").hidden = false;
+    $("no-camera-why").textContent = why;
+    $("camera-info").textContent = why;
+    listCameras();
+  }
+
+  async function frame() {
+    if (state.queue.length) return shrink(state.queue.shift());
+    const element = $("video");
+    if (!state.stream || !element.videoWidth) return null;
+    return encode(element, element.videoWidth, element.videoHeight, sendLimit());
+  }
+
+  // The longest side a photo is sent at. The service measures at this size, so a larger photo
+  // only takes longer to send. Without a limit, the configuration reads the original's EXIF.
+  function sendLimit() {
+    return state.info ? state.info.shrink_to_px : FALLBACK_LIMIT_PX;
+  }
+
+  function encode(source, width, height, limit) {
+    const scale = limit ? Math.min(1, limit / Math.max(width, height)) : 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+    return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", PHOTO_QUALITY); });
+  }
+
+  // A chosen or dropped photo is sent upright, no larger than the service measures at, as JPEG.
+  async function shrink(file) {
+    const limit = sendLimit();
+    if (!limit) return file;
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch (error) {
+      return file;  // The service says which photos it cannot read.
+    }
+    try {
+      if (Math.max(bitmap.width, bitmap.height) <= limit && file.type === "image/jpeg" && file.size <= SMALL_PHOTO_BYTES) {
+        return file;
+      }
+      return (await encode(bitmap, bitmap.width, bitmap.height, limit)) || file;
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  let shooting = false;
+  async function takePhoto() {
+    if (state.screen !== "capture" || shooting || state.measuring) return;
+    if (!state.foods.length) { openSetup(); $("food-input").focus(); return; }
+    const specs = slots();
+    if (state.current >= specs.length) return;
+    shooting = true;
+    try {
+      const blob = await frame();
+      if (!blob) {
+        banner("There is no picture to take: connect a camera, or drop the photos.", "", null, true);
+        return;
+      }
+      const index = state.current;
+      put(index, blob);
+      effects(state.shots[index].url, index);
+      state.current = nextEmpty(index + 1);
+      render();
+      send(index);
+    } finally {
+      shooting = false;
+    }
+  }
+
+  function put(index, blob) {
+    const old = state.shots[index];
+    if (old) { URL.revokeObjectURL(old.url); if (old.checkUrl) URL.revokeObjectURL(old.checkUrl); }
+    const now = performance.now();
+    if (!state.shots.some(Boolean)) state.firstShotAt = now;
+    state.lastShotAt = now;
+    state.measuredOnce = false;
+    state.shots[index] = { blob: blob, url: URL.createObjectURL(blob), status: "sending", check: null, checkUrl: "", error: "" };
+  }
+
+  function nextEmpty(from) {
+    const count = slots().length;
+    for (let index = from; index < count; index += 1) if (!state.shots[index]) return index;
+    for (let index = 0; index < from && index < count; index += 1) if (!state.shots[index]) return index;
+    return count;
+  }
+
+  function stepBack() {
+    if (state.screen !== "capture") return;
+    const problem = problemShot();
+    if (problem && state.current >= slots().length) state.current = problem.index;
+    else state.current = Math.max(0, Math.min(state.current, slots().length) - 1);
+    render();
+  }
+
+  function effects(url, index) {
+    const flash = $("flash");
+    flash.classList.remove("on");
+    void flash.offsetWidth;
+    flash.classList.add("on");
+    $("shutter").classList.add("press");
+    setTimeout(function () { $("shutter").classList.remove("press"); }, 150);
+    if (state.sound) click();
+    const still = $("still");
+    still.src = url;
+    still.classList.add("on");
+    setTimeout(function () { still.classList.remove("on"); }, 260);
+    const target = $("slots").children[index];
+    if (!target || !still.animate) return;
+    const from = $("viewer").getBoundingClientRect();
+    const to = target.querySelector(".thumb").getBoundingClientRect();
+    const flyer = document.createElement("img");
+    flyer.src = url;
+    Object.assign(flyer.style, {
+      position: "fixed", left: from.left + "px", top: from.top + "px", width: from.width + "px", height: from.height + "px",
+      objectFit: "contain", zIndex: 20, borderRadius: "12px", pointerEvents: "none", transformOrigin: "0 0",
+    });
+    document.body.append(flyer);
+    flyer.animate([
+      { transform: "none", opacity: 1 },
+      { transform: "translate(" + (to.left - from.left) + "px," + (to.top - from.top) + "px) scale(" + (to.width / from.width) + "," + (to.height / from.height) + ")", opacity: 0.9 },
+    ], { duration: 520, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }).onfinish = function () { flyer.remove(); };
+  }
+
+  let audio = null;
+  function click() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const length = Math.floor(audio.sampleRate * 0.06);
+      const buffer = audio.createBuffer(1, length, audio.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3);
+      const source = audio.createBufferSource();
+      const filter = audio.createBiquadFilter();
+      const gain = audio.createGain();
+      filter.type = "highpass";
+      filter.frequency.value = 1800;
+      gain.gain.value = 0.35;
+      source.buffer = buffer;
+      source.connect(filter).connect(gain).connect(audio.destination);
+      source.start();
+    } catch (error) { /* no sound */ }
+  }
+
+  let adding = Promise.resolve();
+  function addFiles(files) {
+    // Photos dropped while others are still being shrunk wait for them, so slots fill in order.
+    adding = adding.then(function () { return fill(files); }).catch(function (error) {
+      banner("The photos could not be added: " + error.message, "", null, true);
+    });
+    return adding;
+  }
+
+  async function fill(files) {
+    const photos = Array.from(files).filter(function (file) { return file.type.startsWith("image/") || /\.(jpe?g|png|heic)$/i.test(file.name); });
+    if (!photos.length) return;
+    photos.sort(function (a, b) {
+      const topA = /top/i.test(a.name), topB = /top/i.test(b.name);
+      if (topA !== topB) return topA ? -1 : 1;
+      return a.name.localeCompare(b.name, undefined, { numeric: true });
+    });
+    if (state.screen !== "capture") newPlate();
+    if (!state.foods.length) { openSetup(); state.queue = photos; return; }
+    const count = slots().length;
+    for (const photo of photos) {
+      const index = state.current < count ? state.current : nextEmpty(0);
+      if (index >= count) break;
+      const blob = await shrink(photo);
+      put(index, blob);
+      state.current = nextEmpty(index + 1);
+      send(index);
+      render();
+    }
+  }
+
+  // ---- Measuring ---------------------------------------------------------------------------
+
+  function autoMeasure() {
+    if (state.screen !== "capture" || state.measuring || state.measuredOnce) return;
+    const specs = slots();
+    const all = specs.every(function (spec, index) { const shot = state.shots[index]; return shot && shot.status === "checked"; });
+    if (all && !problemShot()) measure();
+  }
+
+  let ticker = null;
+  async function measure() {
+    if (state.measuring || !state.shots[0]) return;
+    state.measuring = true;
+    state.measuredOnce = true;
+    hideBanner();
+    const taken = state.shots.filter(Boolean);
+    $("photo-count").textContent = String(taken.length);
+    const strip = $("strip");
+    strip.textContent = "";
+    taken.forEach(function (shot) {
+      const figure = document.createElement("figure");
+      const image = document.createElement("img");
+      image.src = shot.checkUrl || shot.url;
+      image.alt = "";
+      figure.append(image);
+      strip.append(figure);
+    });
+    const steps = Array.from($("pipeline").children);
+    steps.forEach(function (step) { step.className = ""; });
+    steps[0].className = "done";
+    steps[1].className = "now";
+    show("measuring");
+    render();
+    const now = performance.now();
+    const followsPhoto = state.lastShotAt && now - state.lastShotAt < 8000;
+    const startedAt = followsPhoto ? state.lastShotAt : now;
+    $("clock-label").textContent = followsPhoto ? "since the last photo" : "measuring";
+    $("clock").textContent = "0.0";
+    ticker = setInterval(function () {
+      $("clock").textContent = ((performance.now() - startedAt) / 1000).toFixed(1);
+    }, 50);
+    let reached = 1;
+    const advance = setInterval(function () {
+      if (reached < steps.length - 1) {
+        steps[reached].className = "done";
+        reached += 1;
+        steps[reached].className = "now";
+      }
+    }, STEP_MS);
+
+    try {
+      await settled();
+      const failed = state.shots.some(function (shot) { return shot && shot.status === "failed"; });
+      if (failed) throw new Problem("A photo was not sent. Take it again, then measure.");
+      let response = await measureOnce();
+      if (response.status === 404) {
+        state.live = null;
+        resendAll();
+        await settled();
+        response = await measureOnce();
+      }
+      if (!response.ok) throw new Problem(explain(await detail(response)));
+      const answer = await response.json();
+      const top = state.shots[0];
+      const overlay = (top.drawn ? await top.drawn : null) || top.url;
+      const finishedAt = performance.now();
+      clearInterval(advance);
+      clearInterval(ticker);
+      $("clock").textContent = ((finishedAt - startedAt) / 1000).toFixed(1);
+      for (let index = reached; index < steps.length; index += 1) {
+        steps[index].className = "now";
+        await wait(80);
+        steps[index].className = "done";
+      }
+      await wait(220);
+      const run = {
+        answer: answer,
+        overlay: overlay,
+        views: taken.map(function (shot) { return shot.checkUrl || shot.url; }),
+        photos: taken.length,
+        afterLast: (finishedAt - startedAt) / 1000,
+        followsPhoto: Boolean(followsPhoto),
+        inAll: (finishedAt - (state.firstShotAt || startedAt)) / 1000,
+        at: Date.now(),
+        replay: false,
+      };
+      showResult(run);
+      keep(run, overlay, taken);
+    } catch (error) {
+      clearInterval(advance);
+      clearInterval(ticker);
+      show("capture");
+      if (error instanceof Problem) banner(error.message, "", null, true);
+      else serverDown();
+    } finally {
+      state.measuring = false;
+      render();
+    }
+  }
+
+  async function settled() {
+    while (state.shots.some(function (shot) { return shot && shot.status === "sending"; })) {
+      await Promise.all(state.shots.filter(Boolean).map(function (shot) { return shot.sent; }));
+    }
+  }
+
+  async function measureOnce() {
+    if (!state.live) await ensureLive();
+    return call("/live/" + state.live.capture_id + "/measure", { method: "POST" }, MEASURE_TIMEOUT_MS);
+  }
+
+  function Problem(message) { this.message = message; }
+
+  function explain(message) {
+    if (/card/i.test(message)) return "The card could not be measured. Keep the whole card flat on the table and in view, then take the photo from above again.";
+    if (/No food/i.test(message)) return "No food was found. Check the food names in settings (S), then measure again.";
+    return message.replace(/^Could not estimate this Dish: /, "");
+  }
+
+  const wait = (ms) => new Promise(function (resolve) { setTimeout(resolve, ms); });
+
+  // ---- The result --------------------------------------------------------------------------
+
+  function showResult(run) {
+    const answer = run.answer;
+    $("marks").textContent = "";
+    $("overlay").onload = function () { pins(answer); };
+    $("overlay").src = run.overlay;
+    const views = $("views");
+    views.textContent = "";
+    run.views.forEach(function (url) {
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = "";
+      views.append(image);
+    });
+    const list = $("foods-out");
+    list.textContent = "";
+    answer.foods.forEach(function (food, index) {
+      const item = document.createElement("li");
+      item.style.animationDelay = 0.25 + index * 0.08 + "s";
+      const marker = document.createElement("span");
+      marker.className = "marker";
+      marker.style.background = food.color;
+      marker.style.color = food.ink;
+      marker.textContent = String(index + 1);
+      const name = document.createElement("span");
+      name.className = "food-name";
+      name.textContent = food.name.charAt(0).toUpperCase() + food.name.slice(1);
+      const grams = document.createElement("span");
+      grams.className = "food-g num";
+      grams.innerHTML = Math.round(food.mass_g) + "<small>g</small>";
+      const how = document.createElement("span");
+      how.className = "food-how num";
+      how.textContent = Math.round(food.volume_ml) + " ml × " + food.density_g_per_ml.toFixed(2) + " g/ml";
+      item.append(marker, name, grams, how);
+      list.append(item);
+    });
+    $("kcal").textContent = "≈ " + Math.round(answer.energy_kcal) + " kcal";
+    const time = new Date(run.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    $("replay-tag").hidden = !run.replay;
+    $("replay-tag").textContent = "Rehearsal plate, measured at " + time;
+    $("meta").textContent = run.photos + " photos · " + run.afterLast.toFixed(1) +
+      (run.followsPhoto ? " s after the last photo · " + run.inAll.toFixed(0) + " s from the first" : " s to measure");
+    $("truth").value = "";
+    $("verdict").textContent = "";
+    $("verdict").className = "verdict num";
+    state.result = run;
+    show("result");
+    countUp($("total"), answer.mass_g, 900);
+    hideBanner();
+  }
+
+  function pins(answer) {
+    const image = $("overlay");
+    const marks = $("marks");
+    const box = image.parentElement.getBoundingClientRect();
+    if (!image.naturalWidth || !box.width) return;
+    const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    Object.assign(marks.style, {
+      left: (box.width - width) / 2 + "px", top: (box.height - height) / 2 + "px",
+      width: width + "px", height: height + "px",
+    });
+    marks.textContent = "";
+    answer.foods.forEach(function (food, index) {
+      if (!food.at) return;
+      const pin = document.createElement("div");
+      pin.className = "pin";
+      pin.style.left = food.at[0] * 100 + "%";
+      pin.style.top = food.at[1] * 100 + "%";
+      pin.style.animationDelay = 0.45 + index * 0.12 + "s";
+      const number = document.createElement("b");
+      number.style.background = food.color;
+      number.style.color = food.ink;
+      number.textContent = String(index + 1);
+      const grams = document.createElement("span");
+      grams.className = "num";
+      grams.textContent = Math.round(food.mass_g) + " g";
+      pin.append(number, grams);
+      marks.append(pin);
+    });
+  }
+
+  window.addEventListener("resize", function () { if (state.result) pins(state.result.answer); });
+
+  function countUp(element, target, ms) {
+    const start = performance.now();
+    function step(now) {
+      const t = Math.min(1, (now - start) / ms);
+      element.textContent = String(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  function judge() {
+    const truth = parseFloat($("truth").value.replace(",", "."));
+    const verdict = $("verdict");
+    if (!state.result || !(truth > 0)) { verdict.textContent = ""; return; }
+    const off = state.result.answer.mass_g - truth;
+    const share = Math.abs(off) / truth * 100;
+    verdict.className = "verdict num " + (Math.abs(off) <= GOOD_ERROR_G ? "good" : "far");
+    verdict.textContent = (Math.abs(off) < 0.5 ? "Spot on" : (off > 0 ? "+" : "−") + Math.abs(off).toFixed(0) + " g (" + share.toFixed(0) + "%) " + (off > 0 ? "heavier" : "lighter") + " than the scale");
+  }
+
+  // ---- The rehearsal plate, kept in this browser ---------------------------------------------
+
+  function database() {
+    return new Promise(function (resolve, reject) {
+      const request = indexedDB.open("weighealthy-stage", 1);
+      request.onupgradeneeded = function () { request.result.createObjectStore("runs"); };
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { reject(request.error); };
+    });
+  }
+
+  async function keep(run, overlayUrl, taken) {
+    try {
+      const overlay = await (await fetch(overlayUrl)).blob();
+      const views = await Promise.all(taken.map(async function (shot) {
+        const url = (shot.drawn ? await shot.drawn : null) || shot.url;
+        return (await fetch(url)).blob();
+      }));
+      const record = Object.assign({}, run, { overlay: overlay, views: views });
+      const db = await database();
+      db.transaction("runs", "readwrite").objectStore("runs").put(record, "last");
+      state.replay = record;
+      describeReplay();
+    } catch (error) { /* the rehearsal copy is a convenience */ }
+  }
+
+  async function loadReplay() {
+    try {
+      const db = await database();
+      const request = db.transaction("runs").objectStore("runs").get("last");
+      request.onsuccess = function () { state.replay = request.result || null; describeReplay(); };
+    } catch (error) { state.replay = null; }
+  }
+
+  function describeReplay() {
+    const run = state.replay;
+    $("setup-replay").hidden = !run;
+    if (!run) return;
+    const time = new Date(run.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    $("replay-note").textContent = "The last measured plate, " + Math.round(run.answer.mass_g) + " g on " + time +
+      ", is kept in this browser to show if the server cannot be reached.";
+  }
+
+  function showReplay() {
+    const run = state.replay;
+    if (!run || state.measuring) return;
+    closeSetup();
+    showResult(Object.assign({}, run, {
+      overlay: URL.createObjectURL(run.overlay),
+      views: run.views.map(function (blob) { return URL.createObjectURL(blob); }),
+      replay: true,
+    }));
+  }
+
+  // ---- Settings, banners and keys -----------------------------------------------------------
+
+  function openSetup() {
+    renderChips($("setup-chips"), true);
+    const seg = $("side-count");
+    seg.textContent = "";
+    const choices = state.info && !state.info.side_photos ? [0] : SIDE_CHOICES;
+    choices.forEach(function (count) {
+      const button = document.createElement("button");
+      button.textContent = count === 0 ? "None" : String(count);
+      button.classList.toggle("on", count === state.sideCount);
+      button.addEventListener("click", function () {
+        state.sideCount = count;
+        save("sides", count);
+        newPlate();
+        openSetup();
+      });
+      seg.append(button);
+    });
+    $("sound").checked = state.sound;
+    describeCamera();
+    describeReplay();
+    $("setup").hidden = false;
+  }
+
+  function closeSetup() {
+    $("setup").hidden = true;
+    if (state.queue.length && state.foods.length) {
+      const queued = state.queue;
+      state.queue = [];
+      addFiles(queued);
+    }
+  }
+
+  function foodsChanged() {
+    save("foods", state.foods);
+    const vocabulary = state.info ? state.info.vocabulary : [];
+    const unknown = state.foods.filter(function (name) { return vocabulary.length && !vocabulary.includes(name.toLowerCase()); });
+    $("food-note").textContent = unknown.length
+      ? "Not in the Vocabulary, so it takes a similar food’s density: " + unknown.join(", ") + "."
+      : "Named foods are measured faster and more accurately than recognized ones.";
+    $("food-note").classList.toggle("warn-text", unknown.length > 0);
+    renderChips($("setup-chips"), true);
+    // Photos already taken are segmented again for the new names.
+    state.live = null;
+    resendAll();
+    render();
+  }
+
+  function newPlate() {
+    state.shots.forEach(function (shot) {
+      if (!shot) return;
+      URL.revokeObjectURL(shot.url);
+      if (shot.checkUrl) URL.revokeObjectURL(shot.checkUrl);
+    });
+    state.shots = [];
+    state.live = null;
+    state.current = 0;
+    state.firstShotAt = 0;
+    state.lastShotAt = 0;
+    state.measuredOnce = false;
+    buildSlots();
+    hideBanner();
+    show("capture");
+    render();
+  }
+
+  let bannerTimer = null;
+  function banner(text, action, onAction, bad) {
+    const element = $("banner");
+    $("banner-text").textContent = text;
+    const button = $("banner-action");
+    button.hidden = !action;
+    button.textContent = action || "";
+    button.onclick = onAction;
+    element.classList.toggle("bad", Boolean(bad));
+    element.hidden = false;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(hideBanner, 12000);
+  }
+
+  function hideBanner() { $("banner").hidden = true; }
+
+  function fullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(function () {});
+  }
+
+  document.addEventListener("keydown", function (event) {
+    const key = event.key;
+    if (!$("setup").hidden) {
+      if (key === "Escape") { event.preventDefault(); closeSetup(); }
+      return;
+    }
+    const typing = event.target.matches("input, select, textarea");
+    if (typing) {
+      if (event.target.id === "truth" && (key === "Enter" || key === "Escape")) { judge(); event.target.blur(); }
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    let handled = true;
+    if (key === "s" || key === "S") openSetup();
+    else if (key === "f" || key === "F") fullscreen();
+    else if (key === "l" || key === "L") showReplay();
+    else if (key === "n" || key === "N") { if (!state.measuring) newPlate(); }
+    else if (state.screen === "capture") {
+      if (key === " " || key === "PageDown" || key === "ArrowRight" || key === "Enter") takePhoto();
+      else if (key === "Backspace" || key === "PageUp" || key === "ArrowLeft") stepBack();
+      else if (key === "m" || key === "M") { if (!$("measure").disabled) measure(); }
+      else handled = false;
+    } else if (state.screen === "result") {
+      if (/^[0-9]$/.test(key)) { $("truth").focus(); handled = false; }
+      else if (key === "Backspace" || key === "PageUp" || key === "ArrowLeft") { show("capture"); state.current = Math.max(0, slots().length - 1); render(); }
+      else handled = false;
+    } else handled = false;
+    if (handled) event.preventDefault();
+  });
+
+  // ---- Wiring ------------------------------------------------------------------------------
+
+  document.addEventListener("click", function (event) {
+    const button = event.target.closest("button");
+    if (button && !button.closest(".sheet")) button.blur();
+  });
+  $("shutter").addEventListener("click", takePhoto);
+  $("measure").addEventListener("click", measure);
+  $("open-setup").addEventListener("click", openSetup);
+  $("edit-foods").addEventListener("click", function () { openSetup(); $("food-input").focus(); });
+  $("close-setup").addEventListener("click", closeSetup);
+  $("setup").addEventListener("click", function (event) { if (event.target === $("setup")) closeSetup(); });
+  $("setup-replay").addEventListener("click", showReplay);
+  $("retry-camera").addEventListener("click", startCamera);
+  $("choose-photos").addEventListener("click", function () { $("file-input").click(); });
+  $("setup-photos").addEventListener("click", function () { closeSetup(); $("file-input").click(); });
+  $("file-input").addEventListener("change", function (event) { addFiles(event.target.files); event.target.value = ""; });
+  $("camera-select").addEventListener("change", function (event) {
+    state.cameraId = event.target.value;
+    save("camera", state.cameraId);
+    startCamera();
+  });
+  $("sound").addEventListener("change", function (event) { state.sound = event.target.checked; save("sound", state.sound); });
+  $("truth").addEventListener("input", judge);
+  $("food-input").addEventListener("keydown", function (event) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const name = event.target.value.trim();
+    if (name && !state.foods.some(function (food) { return food.toLowerCase() === name.toLowerCase(); })) {
+      state.foods.push(name);
+      foodsChanged();
+    }
+    event.target.value = "";
+  });
+
+  let dragDepth = 0;
+  window.addEventListener("dragenter", function (event) { event.preventDefault(); dragDepth += 1; $("drop-zone").hidden = false; });
+  window.addEventListener("dragleave", function () { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("drop-zone").hidden = true; });
+  window.addEventListener("dragover", function (event) { event.preventDefault(); });
+  window.addEventListener("drop", function (event) {
+    event.preventDefault();
+    dragDepth = 0;
+    $("drop-zone").hidden = true;
+    if (event.dataTransfer && event.dataTransfer.files.length) addFiles(event.dataTransfer.files);
+  });
+
+  let idleTimer = null;
+  document.addEventListener("mousemove", function () {
+    document.body.classList.remove("idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () { document.body.classList.add("idle"); }, 2500);
+  });
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener("devicechange", listCameras);
+  }
+
+  buildSlots();
+  show("capture");
+  render();
+  poll();
+  setInterval(poll, 5000);
+  loadReplay();
+  startCamera();
+  if (!state.foods.length) openSetup();
+})();
+</script>
+</body>
+</html>

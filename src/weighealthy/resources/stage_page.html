@@ -564,6 +564,8 @@
   const DIRECTIONS = ["Front", "Front right", "Right", "Back right", "Back", "Back left", "Left", "Front left"];
   const SIDE_CHOICES = [2, 3, 4, 6, 8];
   const PHOTO_QUALITY = 0.9;
+  const FALLBACK_LIMIT_PX = 2048;
+  const SMALL_PHOTO_BYTES = 1500000;
   const UPLOAD_TIMEOUT_MS = 30000;
   const MEASURE_TIMEOUT_MS = 90000;
   const STEP_MS = 650;
@@ -1018,16 +1020,45 @@
   }
 
   async function frame() {
-    if (state.queue.length) return state.queue.shift();
+    if (state.queue.length) return shrink(state.queue.shift());
     const element = $("video");
     if (!state.stream || !element.videoWidth) return null;
-    const limit = (state.info && state.info.shrink_to_px) || 4096;
-    const scale = Math.min(1, limit / Math.max(element.videoWidth, element.videoHeight));
+    return encode(element, element.videoWidth, element.videoHeight, sendLimit());
+  }
+
+  // The longest side a photo is sent at. The service measures at this size, so a larger photo
+  // only takes longer to send. Without a limit, the configuration reads the original's EXIF.
+  function sendLimit() {
+    return state.info ? state.info.shrink_to_px : FALLBACK_LIMIT_PX;
+  }
+
+  function encode(source, width, height, limit) {
+    const scale = limit ? Math.min(1, limit / Math.max(width, height)) : 1;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(element.videoWidth * scale);
-    canvas.height = Math.round(element.videoHeight * scale);
-    canvas.getContext("2d").drawImage(element, 0, 0, canvas.width, canvas.height);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
     return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", PHOTO_QUALITY); });
+  }
+
+  // A chosen or dropped photo is sent upright, no larger than the service measures at, as JPEG.
+  async function shrink(file) {
+    const limit = sendLimit();
+    if (!limit) return file;
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch (error) {
+      return file;  // The service says which photos it cannot read.
+    }
+    try {
+      if (Math.max(bitmap.width, bitmap.height) <= limit && file.type === "image/jpeg" && file.size <= SMALL_PHOTO_BYTES) {
+        return file;
+      }
+      return (await encode(bitmap, bitmap.width, bitmap.height, limit)) || file;
+    } finally {
+      bitmap.close();
+    }
   }
 
   let shooting = false;
@@ -1128,8 +1159,17 @@
     } catch (error) { /* no sound */ }
   }
 
+  let adding = Promise.resolve();
   function addFiles(files) {
-    const photos = Array.from(files).filter(function (file) { return file.type.startsWith("image/") || /\.(jpe?g|png)$/i.test(file.name); });
+    // Photos dropped while others are still being shrunk wait for them, so slots fill in order.
+    adding = adding.then(function () { return fill(files); }).catch(function (error) {
+      banner("The photos could not be added: " + error.message, "", null, true);
+    });
+    return adding;
+  }
+
+  async function fill(files) {
+    const photos = Array.from(files).filter(function (file) { return file.type.startsWith("image/") || /\.(jpe?g|png|heic)$/i.test(file.name); });
     if (!photos.length) return;
     photos.sort(function (a, b) {
       const topA = /top/i.test(a.name), topB = /top/i.test(b.name);
@@ -1139,14 +1179,15 @@
     if (state.screen !== "capture") newPlate();
     if (!state.foods.length) { openSetup(); state.queue = photos; return; }
     const count = slots().length;
-    photos.forEach(function (photo) {
+    for (const photo of photos) {
       const index = state.current < count ? state.current : nextEmpty(0);
-      if (index >= count) return;
-      put(index, photo);
+      if (index >= count) break;
+      const blob = await shrink(photo);
+      put(index, blob);
       state.current = nextEmpty(index + 1);
       send(index);
-    });
-    render();
+      render();
+    }
   }
 
   // ---- Measuring ---------------------------------------------------------------------------

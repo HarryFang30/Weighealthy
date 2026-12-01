@@ -81,7 +81,7 @@ weighealthy serve --config configs/capture_mcard.yaml --output runs/demo --no-re
 
 ### Why it is fast
 
-Segmentation takes about a second per photo and is most of a Dish's time. The stage page sends each photo as it is taken, and the service segments it while the next one is taken. After the last photo only that photo's segmentation, the reconstruction and the measurement remain. The result is drawn on the photo from above as the service already returned it during the capture, with markers placed by the page, so no overlay is downloaded at the end. The overlay is still kept with the capture.
+Segmentation takes about a second per photo and is most of a Dish's time. The stage page sends each photo as it is taken, and the service segments it while the next one is taken. A photo goes no larger than the service measures at, 2048 px on its long side, as JPEG: about 0.5 MB for a 1920 by 1080 camera frame and under 1 MB for a 4K frame or a phone photo. A camera's own resolution therefore does not slow the upload, and only the last photo's upload is waited for. After the last photo only that photo's segmentation, the reconstruction and the measurement remain. The result is drawn on the photo from above as the service already returned it during the capture, with markers placed by the page, so no overlay is downloaded at the end. The overlay is still kept with the capture.
 
 Measured with a plate of the first real captures shown to the page as a 1920 by 1080 camera, one photo every 3 s, through an SSH tunnel with a 0.3 s round trip to an RTX 4090 that another job was using in full: the grams appeared 2.5 s after the last photo, and 15 s after the first.
 
@@ -89,7 +89,7 @@ Measured with a plate of the first real captures shown to the page as a 1920 by 
 
 - **A photo shows no card.** Its slot says so. Take it again with ⌫ if no other photo shows the card.
 - **The server does not answer.** Unsent photos are marked, and they are sent again when the server answers. L shows the last plate measured in this browser, marked as a rehearsal, so the talk can go on.
-- **No camera.** Drop the photos on the page, or choose them. A file named `top` becomes the photo from above, and the others fill the side slots in name order.
+- **No camera.** Drop the photos on the page, or choose them. A file named `top` becomes the photo from above, and the others fill the side slots in name order. The page turns each one upright and shrinks it like a camera frame before sending it: a 48-megapixel photo of 7.7 MB went as 0.8 MB.
 
 ## What is kept
 

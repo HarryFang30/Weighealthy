@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- The demo service's stage page, `/stage`, presents a Dish live on a projector. A camera on the computer shows the plate, each photo is taken with a key or a presentation clicker, and the page guides where to stand. Each photo's slot shows its foods and whether its card can be measured, and the page measures by itself after the last photo. It compares the result with a kitchen scale's reading, keeps the last plate to show if the server cannot be reached, and takes dropped photos without a camera.
+- The demo service's stage page, `/stage`, presents a Dish live on a projector. A camera on the computer shows the plate, each photo is taken with a key or a presentation clicker, and the page guides where to stand. Each photo's slot shows its foods and whether its card can be measured, and the page measures by itself after the last photo. It compares the result with a kitchen scale's reading, keeps the last plate to show if the server cannot be reached, and takes dropped photos without a camera. Every photo is sent at most 2048 px long, the size the service measures at.
 - Live captures: `POST /live` opens one, `POST /live/{capture_id}/photos/{slot}` stores and segments one photo at a time, and `POST /live/{capture_id}/measure` measures it without segmenting those photos again. Through an SSH tunnel to a shared RTX 4090, the grams appeared 2.5 s after the last photo.
 - `Pipeline.segment_view` segments one View ahead, and `Pipeline.run` takes Food Masks already found.
 - `serve --warm-up` runs the models once on a capture folder before serving.

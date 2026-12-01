@@ -40,11 +40,28 @@ def save_photo(data: bytes, path: Path) -> None:
     upright.save(path, "JPEG", quality=JPEG_QUALITY, exif=exif)
 
 
-def save_capture(root: Path, top: bytes, sides: Sequence[bytes]) -> Path:
-    """Write one Dish's photos under a new folder of root, and return the folder."""
+def new_capture(root: Path) -> Path:
+    """Create an empty capture folder under root, named by the time and a random suffix."""
     capture = root / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
     (capture / "views").mkdir(parents=True)
-    save_photo(top, capture / "top.jpg")
+    return capture
+
+
+def photo_stem(side: int | None) -> str:
+    """Return a photo's file stem, which is also its View's ID: top, or the side photo's number."""
+    return "top" if side is None else f"{side:02d}"
+
+
+def photo_path(capture: Path, side: int | None) -> Path:
+    """Return where a capture keeps the photo from above (side None) or a numbered side photo."""
+    name = f"{photo_stem(side)}.jpg"
+    return capture / name if side is None else capture / "views" / name
+
+
+def save_capture(root: Path, top: bytes, sides: Sequence[bytes]) -> Path:
+    """Write one Dish's photos under a new folder of root, and return the folder."""
+    capture = new_capture(root)
+    save_photo(top, photo_path(capture, None))
     for number, side in enumerate(sides, start=1):
-        save_photo(side, capture / "views" / f"{number:02d}.jpg")
+        save_photo(side, photo_path(capture, number))
     return capture

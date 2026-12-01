@@ -176,6 +176,12 @@ def serve(
     ] = True,
     densities: FittedDensities = None,
     fallback_metric: FallbackMetric = False,
+    warm_up: Annotated[
+        Path | None,
+        typer.Option(
+            help="A capture folder to run once before serving, so the first Dish is not slower."
+        ),
+    ] = None,
     device: str = "cuda",
 ) -> None:
     """Serve a web page that estimates uploaded photos of a Dish, keeping the models loaded."""
@@ -193,6 +199,8 @@ def serve(
         pipeline_config, device, recognize=recognize, densities=_fitted(densities)
     )
     service = DemoService(pipeline, pipeline_config, output, recognizes=recognize)
+    if warm_up is not None:
+        typer.echo(f"Warmed up on {warm_up} in {service.warm_up(warm_up):.1f} s.")
     uvicorn.run(create_app(service), host=host, port=port)
 
 

@@ -7,7 +7,7 @@ with the measured totals.
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -18,6 +18,7 @@ from weighealthy.domain import (
     DishEstimate,
     FoodLabel,
     Reconstruction,
+    View,
     ViewKind,
     ViewMasks,
 )
@@ -102,7 +103,17 @@ class Pipeline:
     def estimate(self, dish: Dish) -> DishEstimate:
         return self.run(dish).estimate
 
-    def run(self, dish: Dish) -> PipelineResult:
+    def segment_view(self, view: View, food_names: Sequence[str]) -> ViewMasks:
+        """Segment one View for these foods, as run would, before the Dish's other Views exist."""
+        return self._segmenter.segment(view, list(food_names), self._find_card)
+
+    def run(self, dish: Dish, segmented: Mapping[str, ViewMasks] | None = None) -> PipelineResult:
+        """Estimate a Dish.
+
+        segmented holds Food Masks that segment_view already found, by View ID, for the foods
+        this pipeline names. Those Views are not segmented again.
+        """
+        segmented = segmented or {}
         view_ids = [view.id for view in dish.views]
         names = self._cache.food_names(
             dish.id,
@@ -121,7 +132,9 @@ class Pipeline:
             dish.id,
             stage_key(model=self._segmenter_key, names=names, views=view_ids, card=self._find_card),
             lambda: {
-                view.id: self._segmenter.segment(view, names, self._find_card)
+                view.id: segmented[view.id]
+                if view.id in segmented
+                else self._segmenter.segment(view, names, self._find_card)
                 for view in dish.views
             },
         )

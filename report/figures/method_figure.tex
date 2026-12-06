@@ -1,0 +1,17 @@
+% Weighealthy method figure: full text width in the CVPR template (6.875 in).
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/method_figure.pdf}
+  \caption{\textbf{Overview.}
+    Given a View Set of one Dish (top-down View $I_0$ and eight Side Views), the semantic branch
+    names the visible foods with Qwen3.5-4B and segments each food in every View with SAM~3,
+    prompted with ``food'' and the names. The geometric branch recovers depth $D_v$ and camera
+    poses with VGGT-$\Omega$, and a Scale Anchor (the Rig on Nutrition5k, an MCard in phone
+    captures) converts them to meters. The Food Masks label the metric points of the top-down
+    View, and each food's height $h_c$ above the Support Surface $S$ is summed over 2\,mm cells
+    into its Food Volume $V_k$. The Food Table turns $V_k$ into mass $m_k$ and energy $E_k$.
+    All models are frozen; on Nutrition5k the densities and a LAD fusion of the measured totals
+    with Qwen's Direct Estimate are fitted on training Dishes. The example is validation Dish
+    1563308428; fusion corrects only the Dish totals.}
+  \label{fig:method}
+\end{figure*}

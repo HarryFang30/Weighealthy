@@ -35,6 +35,7 @@ Mean absolute error per Dish, with that error over the mean true value in bracke
 | | | Foods named, densities fitted on weighed Servings | **24.9 g (15%)** | not labeled |
 
 - **Nutrition5k.** Fusing the measured totals with the Direct Estimate lowers their errors by 13.6 g and 31.3 kcal, and the Fused Estimate beats the Direct Estimate alone by 27.6 g and 15.6 kcal.
+- **Chat models.** On 50 of the test Dishes, the Fused Estimate's mass error is 49.8 g, Claude Opus 5.5's with nine photos 51.1 g and ChatGPT's 62.8 g. No chat model differs clearly from the pipeline on 50 Dishes.
 - **OmniFood8K.** Nothing but one factor per total is fitted on it. The measured mass is then 26.6 g closer than the Direct Estimate given the same factor. Energy does not carry over, since the Food Table leaves out the oil of Chinese cooking.
 - **Real captures.** Five phone photos and a card beside the plate. With each plate left out of its own density fit, 8 of 13 plates come within 20 g. A Serving photographed again on a second plate measured a median 1.14 times more or less Food Volume, which is what limits mass next.
 - **The demo service** estimates a Dish in about 5 s with its foods named, on one RTX 4090.

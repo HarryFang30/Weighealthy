@@ -28,6 +28,14 @@ Left unset, the three are read under the working directory. At the repository ro
 | [`audit_side_orientation.py`](audit_side_orientation.py) | Reports by Dish date whether the side cameras were upright, from reconstructed camera poses. | [docs/experiments.md](../docs/experiments.md#nutrition5k-details-the-data-module-handles) |
 | [`mcard_paste_check.py`](mcard_paste_check.py) | Pastes true-size cards onto Top-down Views and checks the card scale and the focal length correction against the depth sensor. | [ADR 0011](../docs/adr/0011-fix-the-card-scale-and-the-focal-length-for-captures.md) |
 
+## Baselines
+
+| Script | What it does | Record |
+|---|---|---|
+| [`ask_chat_baselines.py`](ask_chat_baselines.py) | Asks ChatGPT through the Codex CLI and Claude through the API for each chat of a baseline kit, and fills its `results.csv`. Needs `anthropic` for Claude and a Codex login for ChatGPT. | [ADR 0017](../docs/adr/0017-ask-chat-baselines-through-codex-and-the-api.md) |
+| [`build_chat_kits.py`](build_chat_kits.py) | Builds kits in the same layout for the OmniFood8K transfer samples and the phone-capture test plates, with their true totals. | [results.md](../docs/results.md#a-chat-model-on-the-same-samples) |
+| [`score_chat_kits.py`](score_chat_kits.py) | Scores a chat model's answers in those kits: one factor per total on OmniFood8K, the plates as answered. | results.md |
+
 ## Recognition from a Menu
 
 These need `requirements-train.txt`.

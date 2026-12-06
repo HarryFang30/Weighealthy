@@ -85,6 +85,16 @@ weighealthy baseline evaluate --results runs/baseline_kit/results.csv \
 
 `evaluate` prints the error table, then each baseline minus the first `--compare-run` with a paired bootstrap interval. Each chat answer is kept under `runs/baseline_kit/raw/`, so a stopped script resumes where it left off.
 
+The same prompt is asked on OmniFood8K and on the phone captures. Build the kits where the datasets are, ask from the machine with the Codex login, then score:
+
+```bash
+python scripts/build_chat_kits.py --omnifood8k $OMNIFOOD8K --captures captures \
+    --prompt runs/baseline_kit/prompt.txt --output runs/chat_kits
+python scripts/ask_chat_baselines.py --kit runs/chat_kits/omnifood8k --service chatgpt --modes multi --workers 6
+python scripts/ask_chat_baselines.py --kit runs/chat_kits/phone --service chatgpt --modes multi
+python scripts/score_chat_kits.py runs/chat_kits
+```
+
 The vision-language model's Direct Estimate can also be scored on its own, with no geometry:
 
 ```bash

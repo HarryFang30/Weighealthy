@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
 - `scripts/ask_chat_baselines.py` asks each chat of a baseline kit, ChatGPT through the Codex CLI on a ChatGPT plan and Claude through the API, and fills its `results.csv`. It replaces asking by hand; see [ADR 0017](docs/adr/0017-ask-chat-baselines-through-codex-and-the-api.md).
 - `weighealthy baseline evaluate` compares each baseline with the first `--compare-run` by a paired bootstrap.
 - Results: the chat baselines on 50 Nutrition5k test Dishes. The Fused Estimate's mass error is 49.8 g; Claude Opus 5.5 with nine photos is 51.1 g and 68.6 kcal against 74.2 kcal, and ChatGPT (`gpt-6-astra`) 62.8 g. No baseline differs clearly from the pipeline on 50 Dishes.
+- `scripts/build_chat_kits.py` and `scripts/score_chat_kits.py` ask and score a chat model on the OmniFood8K transfer samples and the phone-capture test plates.
+- Results: GPT-6 Astra on OmniFood8K with one factor per total, 23.2% mass and 35.6% energy error against the pipeline's 18.8% and 59.8%; on the 13 phone-capture plates, 80.1% and 92.0% against the pipeline's 22.6% and 33.6%, with the foods named by hand for the pipeline.
 
 ## [0.3.0] - 2026-11-13
 
